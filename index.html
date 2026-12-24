@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bank Shot League</title>
+<meta name="description" content="A retro pixel-art basketball game in the browser: 30 teams, a timed shot meter, street courts, 2 to 4 players, franchise, career and All-Star weekend. Fan-made.">
+<meta property="og:title" content="Bank Shot League">
+<meta property="og:description" content="A retro pixel-art basketball game in the browser: 30 teams, a timed shot meter, street courts, 2 to 4 players, franchise, career and All-Star weekend. Fan-made.">
+<meta property="og:type" content="website">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Jersey+10&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app" data-s="title">
+  <section id="stage" aria-label="Court">
+    <canvas id="cv" width="480" height="270"></canvas>
+    <div id="bug" aria-live="off"></div>
+    <button id="pausebtn" data-a="pause" aria-label="Pause">II</button>
+    <div id="banner" role="status"></div>
+    <div id="tv" role="group" aria-label="Watching" hidden></div>
+    <div id="brk" role="region" aria-label="Break" hidden></div>
+    <div id="rpl" role="region" aria-label="Replay" hidden></div>
+    <div id="show" role="region" aria-label="Show" hidden></div>
+    <div id="yd" role="region" aria-label="Score" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <div id="wipe" aria-hidden="true" hidden><i></i><i></i><i></i><canvas></canvas></div>
+  </section>
+  <section id="deck">
+    <div id="who"></div>
+    <div id="say" aria-live="polite"></div>
+    <div id="keys"></div>
+    <div id="who2" hidden></div>
+    <div id="who3" hidden></div>
+    <div id="who4" hidden></div>
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <div id="pads"><button id="pD" data-p="sp">Screen</button><button id="pE" data-p="pl">Play</button><button id="pB" data-p="move">Move</button><button id="pC" data-p="pass">Pass</button><button id="pA" data-p="shoot">Shoot</button></div>
+  </section>
+  <h1 id="logo"><canvas aria-hidden="true"></canvas><span class="vh">Bank Shot League</span></h1>
+  <section id="page"></section>
+</div>
+<div id="sw" aria-hidden="true" hidden><i></i><i></i><i></i><canvas></canvas></div>
+<div id="load">Loading...</div>
+<div id="modal" hidden><div id="sheet" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<script src="js/core.js"></script>
+<script src="js/teams.js"></script>
+<script src="js/rosters.js"></script>
+<script src="js/style.js"></script>
+<script src="js/match.js"></script>
+<script src="js/league.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/story.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/art.js"></script>
+<script src="js/logos.js"></script>
+<script src="js/mylogos.js"></script>
+<script src="js/render.js"></script>
+<script src="js/yards.js"></script>
+<script src="js/views.js"></script>
+<script src="js/replay.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/music.js"></script>
+<script src="js/scorebug.js"></script>
+<script src="js/input.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/allstar.js"></script>
+<script src="js/modes.js"></script>
+<script src="js/camp.js"></script>
+<script src="js/bracket.js"></script>
+<script src="js/screens.js"></script>
+<script src="js/yardui.js"></script>
+<script src="js/storyui.js"></script>
+<script src="js/campui.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
