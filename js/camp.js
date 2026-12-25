@@ -164,7 +164,7 @@ class Camp extends Gym {
     if (!R.act.has(this.cp.id)) R.act.set(this.cp.id, new Art.Actor(this.suit)); if (this.L.g) { const g = this.g; if (g && g.q) S.push([98, () => R.label('COACH', g.q.x - R.ox, Math.round(g.q.y - R.oy - 47), Art.hex('#ffcf3a'))]); return; }
     const m = this.cm, c = m.e, q = (c.q = R.pose(m, c, dt)), top = 47;
     S.push([q.sy ?? c.y, () => { const h = [R.held, R.heldId, R.heldBy]; R.player(m, c, q, false); [R.held, R.heldId, R.heldBy] = h; }, c, q]);
-    for (const b of [m.b, ...m.balls]) { if (b.h) continue; if (hyp(b.x - HX1, b.y - 25) < 1.3 && b.z < 10.7 && b.z > 6.6 && (b.k === 'dead' || (b.shot && b.shot.make))) { R.nb = b; continue; } S.push([b.z > 9.4 && Math.abs(b.x - HX1) < 5 ? Math.max(b.y, 25.2) : b.y, () => { const w = R.ballXY(b, 1), k = clamp(1 - b.z / 26, 0.4, 1); B.ellipse(b.x * SX - R.ox, b.y * SY - R.oy, 4 * k, 2.2 * k, Art.pack(18, 8, 30), 0.5 * k + 0.05); B.blit(R.balls[Math.floor(R.t * 15) & 7], w[0] - R.ox, w[1] - R.oy + 3); }]); }
+    for (const b of [m.b, ...m.balls]) { if (b.h) continue; if (hyp(b.x - HX1, b.y - 25) < 1.3 && b.z < 10.7 && b.z > 6.6 && (b.k === 'dead' || (b.shot && b.shot.make))) { R.nb = b; continue; } S.push([b.z > 9.4 && Math.abs(b.x - HX1) < 5 ? Math.max(b.y, 25.2) : b.y, () => { const w = R.ballXY(b, 1); B.blit(R.balls[Math.floor(R.t * 15) & 7], w[0] - R.ox, w[1] - R.oy + 3); }]); }
     S.push([98, () => { if (c.st === 'shot') R.hudOf(m, c, 1); else R.label('COACH', q.x - R.ox, Math.round(q.y - R.oy - top), Art.hex('#ffcf3a')); }]);
   }
 }

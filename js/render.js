@@ -3,9 +3,10 @@
 
 const SX = 6, SY = 4, SZ = 4.47;                       // pixels per foot: along the court, across it, up
 const WX = 124, WT = 104, WB = 62, WW = CL * SX + WX * 2, WH = CW * SY + WT + WB;   // world size around the court
+const RISE = 1.1 * 4.472;                              // the seats at the two ends climb this many pixels a row
 const HAIRS = ['bald', 'buzz', 'caesar', 'fade', 'flattop', 'afro', 'minifro', 'curly', 'cornrows', 'braids', 'dreads', 'longdreads', 'topdreads', 'bun', 'ponytail', 'long', 'part', 'spiky', 'mohawk', 'twists', 'shag', 'balding', 'longcurly'];
 const BEARDS = ['', 'stubble', 'full', 'long', 'goatee', 'mustache', 'strap'];
-const SKINS = ['#f0c49c', '#dca579', '#bd7f4e', '#976033', '#6f4329', '#4f2f1e'], HAIRC = ['#2a2230', '#1c1820', '#241c26', '#4a2c1c', '#74492a', '#cf9a44', '#9a4220'];
+const SKINS = ['#f0c49c', '#dca579', '#bd7f4e', '#976033', '#6f4329', '#4f2f1e'], HAIRC = ['#261d20', '#19151a', '#2a1c1c', '#4a2c1c', '#74492a', '#cf9a44', '#9a4220'];
 const SHOES = ['#f4f4f8', '#24222e', '#d8323a', '#ffce3a', '#3aa0e8'];
 const luma = c => Art.lum(c) * 255;
 const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -142,17 +143,12 @@ class Renderer {
   V2(dx, dy) { const v = this.v; return v ? (v > 0 ? [dy, -dx] : [-dy, dx]) : [dx, dy]; }
   /* how near the viewer something is, in feet, for drawing back to front */
   near(x, y) { return this.PY(x, y) / SY; }
-  resize(w, h) {
-    this.W = w; this.H = h; this.cv.width = w; this.cv.height = h; this.im = this.g.createImageData(w, h);
-    this.b = new Art.Buf(1, 1); this.b.w = w; this.b.h = h; this.b.px = new Uint32Array(this.im.data.buffer);
-  }
-
   /* ---------- building the arena ---------- */
   setTeams(home, away, o = {}) {
     this.stage = o.stage || 0; this.yard = o.yard || null; this.rival = !!o.rival; this.sign = o.sign || null; this.show = null; this.theme = this.yard ? null : o.theme || null; this.v = 0; this.V = null; this.time = o.time || 'noon'; this.wx = this.yard && this.yard !== 'gym' && !YARDS[this.yard].in ? o.wx || 'clear' : 'clear'; this.own = o.own || null; this.net1 = o.net || 'chain'; this.fits = o.fits || {}; Art.ballC = o.ball || BALLC; Art.big = !!o.crazy; this.tone = null; this.lampMap = null; this.sunS = null; this.mts = []; this.aims = []; this.shk = [{ t: 9, a: 0 }, { t: 9, a: 0 }];
-    this.home = home; this.away = away; this.kits = kitsFor(home, away); this.act.clear(); this.parts = []; this.trail = []; this.flash = []; this.bo = null;
+    this.back = null; this.home = home; this.away = away; this.kits = kitsFor(home, away); this.act.clear(); this.parts = []; this.trail = []; this.flash = []; this.bo = null;
     if (!Art.ready) return;
-    this.makeProps(); if (this.yard) { this.cams = []; this.refs = []; this.seats = [[], []]; this.makeGang(this.yard); if (this.yard === 'gym') { this.makeCourt(); this.gymWalls(); } else this.makeYard(this.yard); return; }
+    this.makeProps(); if (this.yard) { this.cams = []; this.refs = []; this.seats = [[], []]; this.makeGang(this.yard); if (this.yard === 'gym') this.makeCourt(); else this.makeYard(this.yard); return; }
     this.makeCrowd(); this.makeCourt();
   }
   makeProps() {
@@ -167,19 +163,19 @@ class Renderer {
   }
   makeCrowd() {
     const H = this.home, V = this.away, big = this.stage > 0, loud = big || this.rival, tee = big ? (Art.lum(H.c1) < 0.16 ? '#f2f2f7' : H.c1) : null, mute = ['#5a6a9a', '#8a5a6a', '#6a8a7a', '#c8c8d8', '#3a3a50', '#a88a5a', '#7a5a9a', '#4a7aa0'], P = [];
-    const mk = (o) => { const a = new Art.Actor(o); if (o.dim) for (let i = 0; i < a.P.length; i += 3) { a.P[i] = a.P[i] * 0.74 + 8; a.P[i + 1] = a.P[i + 1] * 0.72 + 6; a.P[i + 2] = a.P[i + 2] * 0.78 + 18; } return a; };
+    const mk = (o) => { const a = new Art.Actor(o); if (o.dim) for (let i = 0; i < a.P.length; i += 3) { const v = (a.P[i] * 0.3 + a.P[i + 1] * 0.59 + a.P[i + 2] * 0.11) * 0.4; a.P[i] = (a.P[i] * 0.6 + v) * 0.34 + 4; a.P[i + 1] = (a.P[i + 1] * 0.6 + v) * 0.34 + 4; a.P[i + 2] = (a.P[i + 2] * 0.6 + v) * 0.40 + 9; } return a; };
     for (let i = 0; i < 52; i++) {
       const r = Math.random(), c = big && r < 0.86 ? tee : r < 0.5 ? H.c1 : r < 0.68 ? H.c2 : r < 0.76 ? '#f2f2f7' : r < (this.rival ? 0.87 : 0.81) ? V.c1 : pick(mute), leg = pick(['#2c3150', '#3a3a48', '#5a5044', '#26242e', '#48506a']), sk = rint(0, 5), long = Math.random() < 0.6;
       P.push(mk({ dim: 1, build: pick(['S', 'M', 'M', 'L']), num: null, kit: { main: c, sec: Art.mixh(c, '#ffffff', 0.3), acc: Art.mixh(c, '#000000', 0.2), shorts: leg, stripe: leg, hem: leg }, look: { skin: SKINS[sk], hair: pick(HAIRC), style: pick(HAIRS.slice(1)), beard: Math.random() < 0.3 ? pick(BEARDS) : '', band: null, gear: Math.random() < 0.14 ? 'glasses' : null, armL: long ? c : null, armR: long ? c : null, long: true, shoe: '#d8d8e4', sock: leg } }));
     }
     // what they brought along: signs, foam fingers and, in the playoffs, towels to wave
     const ab = H.abbr || 'BSL', on = c => (Art.lum(c) > 0.55 ? '#1c1a28' : '#ffffff'), words = [...new Set([ab, 'MVP', 'DEFENSE', 'NO. 1', '3!', 'GO ' + ab, 'LOUD!', big ? 'WIN IT' : 'HI MOM', this.stage === 2 ? 'ONE MORE' : 'DUNK IT'])]; if (this.sign) { const n = this.sign.ln.toUpperCase().slice(0, 12), k = '#' + this.sign.n; words.push(n, n, k, k, 'WE LOVE ' + k); }
-    const signs = Array.from({ length: 12 }, () => { const t = pick(words), bg = pick(['#f4f4f8', '#f4f4f8', H.c1, H.c2, '#ffe14d']), w = Art.textW(t) + 6; return { t, w, bg: Art.hex(bg), ink: Art.hex(bg === '#f4f4f8' ? (Art.lum(H.c1) > 0.6 ? '#1c1a28' : H.c1) : on(bg)) }; });
+    const signs = Array.from({ length: 12 }, () => { const t = pick(words), bg = pick(['#f4f4f8', '#f4f4f8', H.c1, H.c2, '#ffe14d']), w = Art.textW(t) + 6; return { t, w, bg: Art.hex(Art.mixh(bg, '#08080e', 0.5)), ink: Art.hex(bg === '#f4f4f8' ? (Art.lum(H.c1) > 0.6 ? '#1c1a28' : H.c1) : on(bg)) }; });
     const fc = Art.lum(H.c1) < 0.14 ? H.c2 : H.c1, FC = [Art.hex(fc), Art.hex(Art.mixh(fc, '#000000', 0.3))], TW = [Art.hex(big ? '#ffffff' : Art.lum(H.c2) > 0.4 ? H.c2 : '#ffffff'), Art.hex('#c4c8da')];
     const item = () => { const r = Math.random(); return r < (loud ? 0.06 : 0.045) ? { k: 'sign', s: pick(signs) } : r < (loud ? 0.15 : 0.11) ? { k: 'foam', c: FC } : big && r < 0.72 ? { k: 'towel', c: TW } : null; };
     this.pals = P; this.item = item; const F = (this.fans = []), add = (x, y, d, row) => F.push({ x: Math.round(x), y: Math.round(y), d, row, a: pick(P), ph: rnd(10), th: rnd(0.12, 1), sp: rnd(0.8, 1.25), up: 0, it: item() });
     for (let r = 3; r >= 0; r--) for (let x = -WX + 6 + (r % 2) * 7, i = 0; x < CL * SX + WX - 4; x += 15, i++) { if ((i + 3) % 17 < 1 || Math.random() < 0.05) continue; add(x, -42 - r * 16, 0, 'top'); }
-    for (let r = 2; r >= 0; r--) for (let y = 4; y < 208; y += 18) { if (Math.abs(y - 100) < 12 && r === 0) continue; add(-68 - r * 17, y, 2, 'side'); add(CL * SX + 68 + r * 17, y, 6, 'side'); }
+    for (let r = 2; r >= 0; r--) for (let y = 4; y < 208; y += 18) { if (Math.abs(y - 100) < 12 && r === 0) continue; add(-68 - r * 17, y - r * RISE, 2, 'side'); add(CL * SX + 68 + r * 17, y - r * RISE, 6, 'side'); }
     for (let r = 0; r < 2; r++) for (let x = -WX + 6 + (r % 2) * 7, i = 0; x < CL * SX + WX - 4; x += 15, i++) { if ((i + 6) % 19 < 1 || Math.random() < 0.04) continue; add(x, 251 + r * 16, 4, 'low'); }
     F.sort((a, b) => a.y - b.y); this.low = F.filter(f => f.row === 'low'); this.fans = F.filter(f => f.row !== 'low');
     const suit = (c, sk, st, hc, bd, g) => new Art.Actor({ build: 'M', num: null, kit: { main: c, sec: '#f2f2f7', acc: c, shorts: c, stripe: c, hem: c, trim: '#f2f2f7' }, look: { skin: SKINS[sk], hair: hc, style: st, beard: bd, gear: g, armL: c, armR: c, long: true, shoe: '#2a2030', sole: '#1a141e', sock: c } });
@@ -190,67 +186,12 @@ class Renderer {
     this.cams = [[-34, 34, 2], [-34, 168, 2], [CL * SX + 34, 34, 6], [CL * SX + 34, 168, 6]].map(([x, y, d], i) => ({ x, y, d, a: cam(i) }));
   }
   makeCourt() {
-    const T = this.home, B = (this.bg = new Art.Buf(WW, WH)), hx = Art.hex, X0 = WX, Y0 = WT, cw = CL * SX, ch = CW * SY, dk = Art.lum(T.c1) < 0.13 ? Art.mixh(T.c1, '#ffffff', 0.1) : T.c1;
+    const T = this.home, dk = Art.lum(T.c1) < 0.13 ? Art.mixh(T.c1, '#ffffff', 0.1) : T.c1;
     const o = real(T) && TEAMS.find(t => t[6] === T.logo); let F = o ? (o[0] === T.city && o[1] === T.name ? FLOOR[T.logo] : Object.assign({}, FLOOR[T.logo], { l: T.city, r: T.name })) : { old: 1, key: dk, ap: Art.mixh(dk, '#0c0a1c', 0.22), ink: Art.lum(T.c2) - Art.lum(dk) > 0.12 ? T.c2 : '#ffffff', l: T.name, r: T.name, line: '#fbf6ee' }; if (THEMES[this.theme]) F = THEMES[this.theme].floor(T, F, dk, o); const W = F.wood && WOOD[F.wood] ? WOOD[F.wood] : WOODS[(T.id || 0) % WOODS.length];
-    const st = this.stage, gold = '#f2c14a', dark = F.ap, ap = hx(F.ap), ap2 = hx(st ? '#c99a2e' : Art.mixh(F.ap, '#0c0a1c', 0.24)), paint = F.key && hx(Art.mixh(F.key, '#ffffff', 0.05)), paint2 = F.key && hx(Art.mixh(F.key, '#000000', 0.08)), line = hx(F.line === '#f4f4f8' ? '#fbf6ee' : F.line), rim = st ? hx(gold) : F.edge ? hx(F.edge) : line, ink = F.ink, bar = F.bar && hx(F.bar);
-    const over = THEMES[this.theme] && THEMES[this.theme].over ? THEMES[this.theme].over(T, F) : null; this.floor = { W, ap2, apc: ap, in: F.in, paint, paint2, bar, old: F.old || F.check, line, rim, ink, dark, l: F.l, r: F.r, over };
-    let seed = 7; const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), jit = (h, k) => { const c = Art.rgb(h), v = 1 + (r() - 0.5) * k; return Art.pack(c[0] * v, c[1] * v, c[2] * v); };
-    // stands
-    B.px.fill(hx('#1b1830')); for (let y = 0; y < WH; y++) if (y % 16 === 6 && (y < Y0 - 30 || y > Y0 + ch + 20)) B.rect(0, y, WW, 1, hx('#2a2646'));
-    for (let x = 0; x < WX - 54; x += 17) { B.rect(x + 1, Y0 - 10, 1, ch + 30, hx('#2a2646')); B.rect(WW - 2 - x, Y0 - 10, 1, ch + 30, hx('#2a2646')); }
-    // aprons
-    B.rect(X0 - 58, Y0 - 34, cw + 116, ch + 54, hx('#37304c')); B.rect(X0 - 56, Y0 - 32, cw + 112, ch + 50, ap2); B.rect(X0 - 54, Y0 - 24, cw + 108, ch + 40, ap);
-    // boards of wood, then the lines and the paint on top
-    const wood = new Uint32Array(cw * ch), inn = new Uint32Array(cw * ch);
-    if (W.parquet) { for (let y = 0; y < ch; y += 12) for (let x = 0; x < cw; x += 18) { const v = ((x / 18 + y / 12) & 1) === 1; for (let j = 0; j < 12; j++) for (let i = 0; i < 18; i++) { const k = v ? (i / 3 | 0) : (j / 2 | 0), c = k & 1 ? W.a : W.b, s = (v ? i % 9 === 8 : j % 6 === 5) || (i === 17 || j === 11); if (y + j < ch) wood[(y + j) * cw + x + i] = inn[(y + j) * cw + x + i] = hx(s && ((i === 17 || j === 11)) ? W.s : c); } } }
-    else for (let y = 0; y < ch; y += 4) { let x = -Math.floor(r() * 50); while (x < cw) { const L = 34 + Math.floor(r() * 46), c = jit(r() < 0.5 ? W.a : W.b, 0.05), d = jit(W.in, 0.05); for (let j = 0; j < 4; j++) for (let i = Math.max(0, x); i < Math.min(cw, x + L); i++) { const q = (y + j) * cw + i, e = i === x + L - 1; wood[q] = e ? hx(W.s) : j === 3 ? jit(Art.mixh(W.b, W.s, 0.28), 0) : c; inn[q] = e ? hx(W.s) : j === 3 ? jit(Art.mixh(W.in, W.s, 0.24), 0) : d; } x += L; } }
-    if (F.in) for (let i = 0; i < inn.length; i++) { const c = Art.rgb(F.in), d = Art.rgb(W.a), v = wood[i]; inn[i] = Art.pack((v & 255) * c[0] / d[0], (v >> 8 & 255) * c[1] / d[1], (v >> 16 & 255) * c[2] / d[2]); }
-    if (W.checker) for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (((x / 12 | 0) + (y / 8 | 0)) & 1) { const q = y * cw + x, v = wood[q]; wood[q] = Art.pack((v & 255) * 0.93, (v >> 8 & 255) * 0.9, (v >> 16 & 255) * 0.84); }
-    const three = (x, y) => !isThree(x, y, x < 47 ? HOOPX[0] : HOOPX[1]) && (x < 47 ? x : 94 - x) < 33, key = (x, y) => { const a = x < 47 ? x : 94 - x; return a < 19 && Math.abs(y - 25) < 8; }, fc = (x, y) => hyp((x < 47 ? x : 94 - x) - 19, y - 25) < 6, cc = (x, y) => hyp(x - 47, y - 25) < 6.6, ra = (x, y) => { const a = (x < 47 ? x : 94 - x) - 5.25; return a > -1.2 && hyp(Math.max(0, a), y - 25) < 4; }, half = x => x < 47;
-    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
-      const x = (i + 0.5) / SX, y = (j + 0.5) / SY, x1 = x + 1.6 / SX, y1 = y + 1.01 / SY, q = j * cw + i, k = key(x, y); let c = three(x, y) ? inn[q] : wood[q]; if (over) c = over(x, y, c, r);
-      if (k && paint) c = bar && Math.abs(y - 25) > 6.4 ? bar : F.old || F.check ? (((i >> 2) + (j >> 2)) & 1 ? paint : paint2) : paint;
-      const ed = f => { const v = f(x, y); return v !== f(x1, y) || v !== f(x, y1); };
-      const a = x < 47 ? x : 94 - x; let ln = ed(three) || ed(key) || ed(cc) || half(x) !== half(x1) || (ed(ra) && a > 4);
-      if (!ln && ed(fc)) ln = a > 19 || (j >> 2) & 1;
-      if (!ln && a < 15 && a > 6 && (Math.abs(Math.abs(y - 25) - 8.5) < 0.5)) ln = Math.abs((a - 7) % 3.1) < 0.25;
-      if (ln) c = line; B.px[(Y0 + j) * WW + X0 + i] = c;
-    }
-    B.rect(X0 - 2, Y0 - 2, cw + 4, 2, rim); B.rect(X0 - 2, Y0 + ch, cw + 4, 2, rim); B.rect(X0 - 2, Y0, 2, ch, rim); B.rect(X0 + cw, Y0, 2, ch, rim);
-    // the playoffs get gold trim; the finals get trophies in the paint and a gold ring at centre court
-    if (st) { const g1 = hx(gold), g2 = hx('#8f6516'); B.rect(X0 - 5, Y0 - 5, cw + 10, 1, g2); B.rect(X0 - 5, Y0 + ch + 4, cw + 10, 1, g2); B.rect(X0 - 5, Y0 - 5, 1, ch + 10, g2); B.rect(X0 + cw + 4, Y0 - 5, 1, ch + 10, g2); B.rect(X0 - 4, Y0 - 4, cw + 8, 2, g1); B.rect(X0 - 4, Y0 + ch + 2, cw + 8, 2, g1); B.rect(X0 - 4, Y0 - 4, 2, ch + 8, g1); B.rect(X0 + cw + 2, Y0 - 4, 2, ch + 8, g1); }
-    if (st >= 2) {
-      for (let a = 0; a < 1400; a++) { const q = a / 1400 * 6.2832; for (const r of [6.62, 6.8, 6.98]) B.set(X0 + (47 + Math.cos(q) * r) * SX, Y0 + (25 + Math.sin(q) * r) * SY, hx(r === 6.8 ? '#ffe9a0' : gold)); }
-      const cup = [Art.prop('bigtrophy', 0, { 50: '#f2c14a', 51: '#a8741a', 52: '#5a3a2a' })]; for (const s of [-1, 1]) { const c = cup[0], x = X0 + cw / 2 + s * 104 - (c.w >> 1), y = Y0 + ch / 2 - 30; for (let j = 0; j < c.h; j++) for (let i = 0; i < c.w; i++) { const v = c.px[j * c.w + i]; if (v) B.blend(x + i, y + Math.round(j * 0.86), v, 0.72); } }
-    }
-    // centre logo, painted on flat
-    if (Logos.has(T.logo)) { const n = 126, L = Logos.get(T.logo, n), a = X0 + cw / 2 - n / 2, b = Y0 + ch / 2 - 42; for (let y = 0; y < 84; y++) for (let x = 0; x < n; x++) { const v = L.px[Math.floor((y + 0.5) * 1.5) * n + x]; if (v) B.set(a + x, b + y, v); } }
-    else {
-    const L = logoGrid(T.logo, 3), C = logoCols(T.c1, T.c2), sz = L.w; const at = (x, y) => (x < 0 || y < 0 || x >= sz || y >= sz ? 0 : L.a[y * sz + x]), ox = X0 + cw / 2 - sz / 2, oy = Y0 + ch / 2 - Math.round(sz / 3), G = (x, y) => at(x, Math.floor(y * 1.5));
-    const fill = T.logo.split('.').length < 32;
-    if (!fill) for (let y = -40; y <= 40; y++) for (let x = -60; x <= 60; x++) { const d = hyp(x / 59.5, y / 39.6); if (d < 1) B.set(X0 + cw / 2 + x, Y0 + ch / 2 + y, d > 0.965 ? C[3] : d > 0.92 ? C[1] : ((x >> 2) + (y >> 2)) & 1 ? paint : paint2); }
-    for (let y = -1; y <= sz / 1.5; y++) for (let x = -1; x <= sz; x++) { const v = G(x, y); if (v) B.set(ox + x, oy + y, C[v]); else if ((G(x - 1, y) || G(x + 1, y) || G(x, y - 1) || G(x, y + 1))) B.set(ox + x, oy + y, C[3]); }
-    }
-    // a name up each baseline, city and arena along the near side
-    const cut = (s, f) => { [...s].forEach((c, n) => { const g = Art.FONT[c] || Art.FONT[' ']; for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) if (g[i] >> j & 1) f(n * 6 + i, j); }); };
-    [F.l, F.r].forEach((s, side) => {
-      const nm = s.toUpperCase(), kk = Math.min(5, Math.floor(184 / (nm.length * 6 - 1)) || 1), len = nm.length * 6 * kk - kk, w = kk < 3 ? 4 : 5, o = kk < 3 ? 3 : 0;
-      for (const [dx, dy, col] of [[2, 2, hx(Art.mixh(dark, '#0c0a1c', Art.lum(dark) > 0.5 ? 0.25 : 0.6))], [0, 0, hx(ink)]]) cut(nm, (u, v) => { if (!side) B.rect(X0 - 46 + o + v * w + dx, Y0 + ch / 2 + len / 2 - (u + 1) * kk + dy, w, kk, col); else B.rect(X0 + cw + 46 - o - (v + 1) * w + dx, Y0 + ch / 2 - len / 2 + u * kk + dy, w, kk, col); });
-    });
-    const say = (t, x, c) => B.text(t, X0 + Math.round(x - Art.textW(t, { bold: 1 }) / 2), Y0 + ch + 5, c, { bold: 1 }), city = T.city.toUpperCase(), hall = F.old || !ARENA[T.logo] ? city : ARENA[T.logo].toUpperCase();
-    say(hall, cw * 0.2, hx(ink)); say(hall, cw * 0.8, hx(ink));
-    if (THEMES[this.theme]) say(THEMES[this.theme].say(T), cw / 2, hx(ink)); else if (st) say(st === 3 ? 'ALL-STAR WEEKEND' : st === 2 ? 'THE FINALS' : 'PLAYOFFS', cw / 2, hx('#ffe08a'));
-    else if (F.star) for (let i = 0; i < 4; i++) { const x = X0 + cw / 2 - 45 + i * 30, y = Y0 + ch + 9; for (let v = -5; v <= 5; v++) for (let u = -7; u <= 7; u++) { const a = Math.atan2(v * 1.4, u), d = hyp(u, v * 1.4); if (d < 4 + 3.4 * Math.abs(Math.cos(a * 3))) B.set(x + u, y + v, hx(F.star)); } }
-    else say(F.old ? 'BANK SHOT LEAGUE' : city + ' ' + T.name.toUpperCase(), cw / 2, F.old ? line : hx(ink));
-    if (this.yard) return;
-    // seats nobody can hide, benches and the scorer's table
-    for (const f of this.fans) if (f.row === 'top') B.blit(this.chair[0], X0 + f.x, Y0 + f.y); else B.blit(this.chair[f.d === 2 ? 1 : 3], X0 + f.x, Y0 + f.y);
-    this.seats = [0, 1].map(t => Array.from({ length: 7 }, (_, i) => [t ? 366 + i * 19 : 84 + i * 19, -15])); for (const s of this.seats.flat()) B.blit(this.bchair, X0 + s[0], Y0 + s[1]);
-    const tx = X0 + 224, ty = Y0 - 27; B.rect(tx, ty - 7, 116, 26, Art.INK); B.rect(tx + 1, ty - 6, 114, 6, hx('#4a4668')); B.rect(tx + 1, ty, 114, 18, hx(Art.mixh(dark, '#0a0818', 0.45))); B.rect(tx + 1, ty, 114, 1, hx('#8f8ab8'));
-    for (let i = 0; i < 4; i++) { B.rect(tx + 10 + i * 28, ty - 13, 12, 8, Art.INK); B.rect(tx + 11 + i * 28, ty - 12, 10, 6, hx('#6fb6e8')); }
-    { const t = F.old ? T.abbr + ' HOOPS' : T.name.toUpperCase(); B.text(t, tx + 58 - Math.round(Art.textW(t) / 2), ty + 6, hx(Art.lum(ink) < 0.4 ? '#ffffff' : ink)); }
-    // soft light falling off towards the stands
-    for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) { const dx = Math.max(0, X0 - 20 - x, x - X0 - cw - 20) / 104, dy = Math.max(0, Y0 - 24 - y, y - Y0 - ch - 14) / 84, d = Math.min(1, hyp(dx, dy)); if (d > 0.02) { const q = Math.floor((d * 0.62 + ((x + y) & 1) * 0.03) * 12) / 12; B.blend(x, y, Art.pack(8, 6, 24), q); } }
+    const st = this.stage, th = THEMES[this.theme], city = T.city.toUpperCase(), line = F.line === '#f4f4f8' ? '#fbf6ee' : F.line || '#fbf6ee';
+    this.floor = { W, in: F.in, apc: F.ap, ap2: st ? '#b98a24' : Art.mixh(F.ap, '#0c0a1c', 0.30), paint: F.key && Art.mixh(F.key, '#ffffff', 0.05), bar: F.bar, old: F.old || F.check, line, rim: st ? '#f2c14a' : F.edge || line, ink: F.ink, dark: F.ap, l: F.l, r: F.r, over: th && th.over ? th.over(T, F) : null,
+      hall: F.old || !ARENA[T.logo] ? city : ARENA[T.logo].toUpperCase(), star: th || st ? null : F.star, mid: th ? th.say(T) : st ? (st === 3 ? 'ALL-STAR WEEKEND' : st === 2 ? 'THE FINALS' : 'PLAYOFFS') : F.star ? null : F.old ? 'BANK SHOT LEAGUE' : city + ' ' + T.name.toUpperCase(), midc: st && !th ? '#ffe08a' : null };
+    this.bg = { w: WW, h: WH }; this.seats = [0, 1].map(t => Array.from({ length: 7 }, (_, i) => [t ? 366 + i * 19 : 84 + i * 19, -15]));
   }
 
   /* ---------- camera ---------- */
@@ -259,7 +200,7 @@ class Renderer {
     const b = m.b, h = b.h, d = m.pos == null ? 0 : m.dir(m.pos), fx = h ? h.x : b.x, lead = m.ph === 'live' ? Math.min(m.front ? 7 : 11, this.W / SX * 0.14 - 1) * d : 0, q = clamp(440 / this.W, 1, 1.7);
     let tx = (fx + lead) * SX, ty = (h ? h.y : b.y) * SY; if (m.ph === 'ft') tx = m.hx(m.pos) * SX - d * 90; if (m.brk) { tx = 47 * SX; ty = -40 * SY; } if (m.solo) { tx = m.log ? (HOOPX[1] - 8) * SX : (Math.max(m.e.x, 60) + 9) * SX; ty = m.yard ? lerp(24, m.e.y, 0.6) * SY : m.log ? 25 * SY : 24 * SY; if (m.yard) tx = (Math.max(m.e.x, 60) + 9) * SX; }
     const minX = -92 + this.W / 2, maxX = CL * SX + 92 - this.W / 2; tx = minX > maxX ? 47 * SX : clamp(tx, minX, maxX);
-    const lo = (this.yard ? -88 : -62) + this.H / 2, hi = CW * SY + 14 + Math.max(16, this.pad || 0) - this.H / 2; if (this.yard) ty -= this.yard === 'gym' ? (m.camp ? 0 : 8) : 26; ty = lo > hi ? (lo + hi) / 2 : clamp(lerp((lo + hi) / 2, ty, 0.55), lo, hi); if (m.camp) { const l = m.lift || 0; ty = lerp(100, lerp(m.g ? m.g.y : m.cm.home[1], m.e.y, 0.62) * SY - 20, clamp((236 - this.H + l * 2) / 60, 0, 1)) - l; } // the coach and you, below the panel
+    const lo = (this.yard ? -88 : -92) + this.H / 2, hi = CW * SY + 14 + Math.max(16, this.pad || 0) - this.H / 2; if (this.yard) ty -= this.yard === 'gym' ? (m.camp ? 0 : 8) : 26; ty = lo > hi ? (lo + hi) / 2 : clamp(lerp((lo + hi) / 2, ty, 0.55), lo, hi); if (m.camp) { const l = m.lift || 0; ty = lerp(100, lerp(m.g ? m.g.y : m.cm.home[1], m.e.y, 0.62) * SY - 20, clamp((236 - this.H + l * 2) / 60, 0, 1)) - l; } // the coach and you, below the panel
     if (snap) { this.cx = tx; this.cy = ty; this.cvx = 0; return; }
     this.cx += (tx - this.cx) * 0.062 * q; this.cy += (ty - this.cy) * 0.05;
   }
@@ -273,7 +214,7 @@ class Renderer {
   turnTo(v) { if (this.v === v) return false; this.v = v; if (v && !this.V) this.makeV(); this.parts = []; this.pops = []; this.trail = []; this.flash = []; this.bo = null; this.held = null; return true; }
   /* point the camera at a spot in the world, for replays */
   look(x, y, snap) {
-    const minX = -92 + this.W / 2, maxX = CL * SX + 92 - this.W / 2, lo = -62 + this.H / 2, hi = CW * SY + 30 - this.H / 2, tx = minX > maxX ? 47 * SX : clamp(x, minX, maxX), ty = lo > hi ? (lo + hi) / 2 : clamp(y, lo, hi);
+    const minX = -92 + this.W / 2, maxX = CL * SX + 92 - this.W / 2, lo = -86 + this.H / 2, hi = CW * SY + 30 - this.H / 2, tx = minX > maxX ? 47 * SX : clamp(x, minX, maxX), ty = lo > hi ? (lo + hi) / 2 : clamp(y, lo, hi);
     if (snap) { this.cx = tx; this.cy = ty; } else { this.cx += (tx - this.cx) * 0.09; this.cy += (ty - this.cy) * 0.09; }
   }
   /* head and shoulders of somebody on the floor, in what they are wearing */
@@ -283,13 +224,11 @@ class Renderer {
 
   /* ---------- one frame ---------- */
   draw(m, dt, hud) {
-    if (!this.bg) return; this.t += dt; const B = this.b, W = this.W, H = this.H, b = m.b; let sx = 0, sy = 0;
+    if (!this.bg) return; this.t += dt; this.stood = []; const B = this.b, W = this.W, H = this.H, b = m.b; let sx = 0, sy = 0;
     this.shake = Math.max(0, this.shake - dt * 9); if (this.shake > 0.2) { sx = Math.round((Math.random() - 0.5) * this.shake * 2); sy = Math.round((Math.random() - 0.5) * this.shake * 2); }
     const ox = (this.ox = Math.round(this.cx - W / 2) + sx), oy = (this.oy = Math.round(this.cy - H / 2) + sy);
-    // floor
-    const V = this.v ? this.V : null, bg = (V ? V.bg : this.bg).px, WW1 = V ? V.bg.w : WW, WH1 = V ? V.bg.h : WH, gx = ox + (V ? V.x : WX), gy = oy + WT, void_ = Art.pack(12, 10, 28); this.cw = (V ? CW : CL) * SX; this.ch = V ? CL * SY : CW * SY;
-    for (let y = 0; y < H; y++) { const wy = gy + y; if (wy < 0 || wy >= WH1) { B.px.fill(void_, y * W, y * W + W); continue; } const x0 = Math.max(0, -gx), x1 = Math.min(W, WW1 - gx); if (x0 > 0) B.px.fill(void_, y * W, y * W + x0); if (x1 < W) B.px.fill(void_, y * W + x1, y * W + W); if (x1 > x0) B.px.set(bg.subarray(wy * WW1 + gx + x0, wy * WW1 + gx + x1), y * W + x0); }
-    if (!this.yard || this.yard === 'gym') this.shine(); else this.yardLife(dt);
+    // the hall behind everything, then what lies on the floor, then the pixels
+    const V = this.v ? this.V : null; this.cw = (V ? CW : CL) * SX; this.ch = V ? CL * SY : CW * SY; this.under(); if (!this.yard || this.yard === 'gym') this.sheen(); B.px.fill(0); if (this.yard && this.yard !== 'gym') this.yardLife(dt);
     this.crowd = Math.max(this.stage || this.rival ? 0.2 : 0.05, this.crowd - dt * 0.22);
     if (this.yard) for (const f of this.fans) this.gang(f, dt); else { for (const f of V ? V.fans : this.fans) this.fan(f, dt); if (V) this.sidelineV(m, dt); else this.sideline(m, dt); }
     // everyone on the floor, back to front
@@ -298,38 +237,25 @@ class Renderer {
     if (m.ph === 'tip') S.push([V ? 46 : 25.01, () => this.tipRef(m)]);
     for (const c of V ? V.cams : this.cams) S.push([c.y / SY, () => B.blit(c.a.frame('film', Math.floor(this.t * 1.3 + c.y) % 2, c.d), c.x - ox, c.y - oy)]);
     if (m.deco) m.deco(this, S, dt);
-    if (!this.yard || this.yard === 'gym' || this.wx === 'rain') for (const q of S) if (q[2]) this.reflect(q[2], q[3]);
-    for (const q of m.balls || []) if (hyp(q.x - HOOPX[1], q.y - 25) < 1.3 && q.z < 10.7 && q.z > 6.6 && (q.k === 'dead' || (q.shot && q.shot.make))) this.nb = q; else S.push([q.z > 9.4 && Math.abs(q.x - HOOPX[1]) < 5 ? Math.max(q.y, 25.2) : q.y, () => { const p = this.ballXY(q, 1), k = clamp(1 - q.z / 26, 0.4, 1); B.ellipse(this.PX(q.x, q.y) - ox, this.PY(q.x, q.y) - oy, 4 * k, 2.2 * k, Art.pack(18, 8, 30), 0.5 * k + 0.05); B.blit(this.balls[Math.floor(this.t * 15) & 7], p[0] - ox, p[1] - oy + 3); }]);
+    for (const q of m.balls || []) if (hyp(q.x - HOOPX[1], q.y - 25) < 1.3 && q.z < 10.7 && q.z > 6.6 && (q.k === 'dead' || (q.shot && q.shot.make))) this.nb = q; else S.push([q.z > 9.4 && Math.abs(q.x - HOOPX[1]) < 5 ? Math.max(q.y, 25.2) : q.y, () => { const p = this.ballXY(q, 1); B.blit(this.balls[Math.floor(this.t * 15) & 7], p[0] - ox, p[1] - oy + 3); }]);
     const near = [0, 1].map(s => !b.h && hyp(b.x - HOOPX[s], b.y - 25) < 1.3 && b.z < 10.7 && b.z > 6.6 && (b.k === 'dead' || (b.shot && b.shot.make)));
     const nb = this.nb; this.nb = null; const HK = [0, 1].map(s => this.near(HOOPX[s], 25)); for (const s of [0, 1]) S.push([HK[s], () => { const q = s && !near[s] ? nb : null; this.drawHoop(m, s, near[s] || !!q, q); }]);
-    this.shadows(m, S);
+    this.ground(m, S);
     if (!b.h && !m.brk && !near[0] && !near[1] && !(b.k === 'dead' && m.ph === 'ft')) { const high = b.z > 9.4 && Math.min(Math.abs(b.x - HOOPX[0]), Math.abs(b.x - HOOPX[1])) < 5, k = b.x > 47 ? 1 : 0, by = this.near(b.x, b.y); S.push([high ? (V && HK[k] > 47 ? Math.min(by, HK[k] - 0.2) : Math.max(by, HK[k] + 0.2)) : by, () => this.ball(m)]); }
     this.markers(m, hud);
     S.sort((p, q) => p[0] - q[0]); for (const s of S) s[1]();
     if (step) { this.ballTrail(m, dt); }
     this.particles(dt);
     for (const f of V ? V.low : this.low) this.fan(f, dt);
-    if (this.show) this.lights();
     this.flashes(dt);
     if (this.yard && this.yard !== 'gym') { this.grade(); this.weather(dt); }
     if (this.burst) this.streaks(m);
     if (hud) this.overlay(m);
     this.drawPops(dt);
     for (const s of [0, 1]) { this.net[s] += dt; this.rimT[s] += dt; this.shk[s].t += dt; }
-    this.g.putImageData(this.im, 0, 0);
+    this.over(); if (this.show) this.lights();
   }
 
-  /* house lights down, spotlights up. Each spot is a pool on the floor and a beam coming down to it */
-  lights() {
-    const S = this.show, d = S.dark; if (!(d > 0.01)) return; const W = this.W, H = this.H, P = this.b.px, L = S.spots.map(s => { const c = Art.rgb(s.c || '#ffffff'); return { x: s.x - this.ox, y: s.y - this.oy, rx: s.r, ry: s.r * 0.52, k: s.soft ? 0.55 : 1, c, up: s.y - this.oy + 10 }; });
-    for (let y = 0; y < H; y++) {
-      const A = []; for (const s of L) { const dy = (y - s.y) / s.ry, h = s.y - y; let w = 0, m = 0; if (Math.abs(dy) < 1) { w = Math.sqrt(1 - dy * dy) * s.rx; m = 1; } if (h > 0 && h < 190) { const b = s.rx * (0.94 - h / 190 * 0.62); if (b > w) { w = b; m = 2; } } if (w > 0) A.push([s, w, m, dy, 1 - h / 210]); }
-      let q = y * W; for (let x = 0; x < W; x++, q++) {
-        let k = 1 - d, r = 0, g = 0, b = 0; for (const [s, w, m, dy, f] of A) { const u = Math.abs(x - s.x); if (u > w) continue; const dx = u / s.rx, i = 1 - dx * dx - dy * dy, on = i > 0 ? (i > 0.5 ? 1 : i > 0.2 ? 0.86 : 0.68) : 0, bm = m === 2 ? (u > w * 0.8 ? 0.3 : 0.5) * Math.max(0, f) : 0, a = Math.max(on, bm) * s.k; k += d * a; const e = (on * 13 + bm * 26) * d * s.k / 255; r += s.c[0] * e; g += s.c[1] * e; b += s.c[2] * e; }
-        if (k > 1) k = 1; const c = P[q]; P[q] = (255 << 24 | Math.min(255, (c >> 16 & 255) * Math.min(1, k + 0.07 * d) + b) << 16 | Math.min(255, (c >> 8 & 255) * k + g) << 8 | Math.min(255, (c & 255) * k + r)) >>> 0;
-      }
-    }
-  }
   fan(f, dt) {
     const x = f.x - this.ox, y = f.y - this.oy; if (x < -20 || x > this.W + 20 || y < -4 || y > this.H + 50) return;
     const c = this.crowd, hot = c > f.th; if (hot) f.up = Math.min(1, f.up + dt * 4); else f.up = Math.max(0, f.up - dt * 1.6);
@@ -347,15 +273,6 @@ class Renderer {
     const k = Math.floor(t * (hot ? 13 : 5)) % 4, [c, d] = i.c, Y = Math.round(y) - 28; if (!hot && k > 1) return;
     [[[5, 0], [7, -2], [9, -4], [11, -4], [13, -3]], [[4, -2], [4, -5], [5, -7], [7, -9], [9, -9]], [[2, -2], [0, -5], [-2, -7], [-4, -8], [-6, -7]], [[4, -2], [5, -5], [4, -8], [6, -10], [5, -12]]][k].forEach(([a, b], n) => { B.rect(x + a, Y + b, 3, 3, n % 2 ? d : c); });
   }
-  /* a polished floor: the arena lights slide across it as the camera moves, and players stand on their own reflections */
-  shine() {
-    const B = this.b, x0 = Math.max(0, -this.ox), y0 = Math.max(0, -this.oy), x1 = Math.min(this.W, this.cw - this.ox), y1 = Math.min(this.H, this.ch - this.oy), P = B.px;
-    for (let i = 0; i < 7; i++) {
-      const v = this.v, cx = v ? (i % 2 ? 84 : 208) + this.cx * 0.1 - this.ox : (i - 0.5) * 104 + this.cx * 0.42 - 60 - this.ox, cy = v ? (i - 0.5) * 66 + this.cy * 0.42 - 40 - this.oy : (i % 2 ? 62 : 128) + this.cy * 0.16 - this.oy, rx = 30, ry = 21;
-      for (let y = Math.max(y0, Math.ceil(cy - ry)); y < Math.min(y1, cy + ry); y++) { const v = (y - cy) / ry, w = Math.sqrt(1 - v * v) * rx; for (let x = Math.max(x0, Math.ceil(cx - w)); x < Math.min(x1, cx + w); x++) { const u = (x - cx) / rx, d = 1 - u * u - v * v, k = d > 0.72 ? 30 : d > 0.42 ? 19 : 9; if (d < 0.14 && (x + y & 1)) continue; const q = y * this.W + x, c = P[q]; P[q] = (255 << 24 | Math.min(255, (c >> 16 & 255) + k * 0.8) << 16 | Math.min(255, (c >> 8 & 255) + k) << 8 | Math.min(255, (c & 255) + k)) >>> 0; } }
-    }
-  }
-  reflect(e, q) { const s = this.actor(e).frame(q.a, q.f, q.d, q.fl, q.ball); if (this.wx === 'rain') { this.b.mirror(s, q.x - this.ox, q.gy - this.oy, q.gy - q.y, 0.3, 0, 0, this.W, this.H); return; } this.b.mirror(s, q.x - this.ox, q.gy - this.oy, q.gy - q.y, 0.24, -this.ox, -this.oy, this.cw - this.ox, this.ch - this.oy); }
   /* speed lines around a player while the play is frozen */
   streaks(m) {
     const S = this.burst, t = (performance.now() - S.t0) / 1000; if (t > S.d) { this.burst = null; return; } const B = this.b, x = S.e.q ? S.e.q.x - this.ox : this.W / 2, y = S.e.q ? S.e.q.y - this.oy - 20 : this.H / 2, n = 46, f = Math.floor(t * 18), cs = [Art.pack(255, 255, 255), Art.hex('#ffe14d'), Art.hex(S.c || '#ff9a2e')], a = Math.min(1, (S.d - t) / 0.16);
@@ -375,13 +292,13 @@ class Renderer {
       const bench = T.all.filter(e => !T.on.includes(e)), joy = this.benchJoy && this.benchJoy.i === T.i && t - this.benchJoy.t < 2.2, over = m.over || (m.ph === 'wait' && m.q >= 4 && m.clock <= 0), won = over && T.score > m.T[1 - T.i].score;
       bench.slice(0, 7).forEach((e, i) => { const s = this.seats[T.i][T.i ? i : 6 - i], q = t * 7 + e.p.id; let a = 'sit', k = Math.floor(t * 0.6 + e.p.id * 1.7) % 3, z = 0; if (won || (joy && this.benchJoy.big && (e.p.id % 3))) { a = 'jumpjoy'; k = 1 + Math.floor(q) % 3; z = Math.abs(Math.sin(q * 0.8)) * 5; } else if (joy) { a = e.p.id % 2 ? 'sitcheer' : 'sitclap'; k = Math.floor(q) % 2; } B.blit(this.actor(e).frame(a, k, 0), s[0] - ox, s[1] - oy - z); });
       const cx = T.i ? 350 : 214, sad = this.benchJoy && this.benchJoy.i !== T.i && t - this.benchJoy.t < 1.6 && this.benchJoy.big, c = this.coach[T.i], w = m.brk ? 0 : Math.sin(t * 0.3 + T.i * 2) * 5, talk = m.brk && !(won || joy || sad);
-      B.blit(talk ? c.frame(...(m.brk.t < 2.5 ? ['clap', Math.floor(t * 8) % 2] : ['intro', Math.floor(t * 3.2 + T.i * 1.6) % 4]), 0) : c.frame(won ? 'fist' : joy ? 'clap' : sad ? 'sad' : 'intro', won ? Math.floor(t * 8) % 5 : joy ? Math.floor(t * 8) % 2 : sad ? Math.floor(t * 3) % 3 : t * 0.4 % 1 < 0.75 ? 0 : 1 + Math.floor(t * 5) % 3, won || joy || sad ? 0 : T.i ? 7 : 1), cx + w - ox, -11 - oy);
+      const cf = talk ? c.frame(...(m.brk.t < 2.5 ? ['clap', Math.floor(t * 8) % 2] : ['intro', Math.floor(t * 3.2 + T.i * 1.6) % 4]), 0) : c.frame(won ? 'fist' : joy ? 'clap' : sad ? 'sad' : 'intro', won ? Math.floor(t * 8) % 5 : joy ? Math.floor(t * 8) % 2 : sad ? Math.floor(t * 3) % 3 : t * 0.4 % 1 < 0.75 ? 0 : 1 + Math.floor(t * 5) % 3, won || joy || sad ? 0 : T.i ? 7 : 1); this.stood.push([cf, cx + w, -11]); B.blit(cf, cx + w - ox, -11 - oy);
     }
     const b = m.b, r = this.refs;
     r.forEach((o, i) => {
       const want = i ? clamp(b.x + (m.pos != null ? m.dir(m.pos) : 1) * 16, 5, 89) : clamp(b.x - (m.pos != null ? m.dir(m.pos) : 1) * 9, 24, 70), dx = want - o.x, v = clamp(dx * 1.4, -17, 17); if (Math.abs(dx) > 40 || !dt) { if (dt) o.x = want; } else o.x += v * dt; const mv = Math.abs(v) > 2.6; o.ph += Math.abs(v) * dt * 0.95;
       const up = m.ph === 'live' && b.k === 'shot' && b.shot && b.shot.val === 3, a = mv && !up ? (Math.abs(v) > 12 ? 'sprint' : 'run') : up ? 'refup' : this.refT > t ? 'ref3' : 'idle', k = a === 'run' || a === 'sprint' ? Math.floor(o.ph * 1.15) % 8 : Math.floor(t * 4) % (a === 'idle' ? 4 : 2), d = a === 'run' || a === 'sprint' ? (v > 0 ? 2 : 6) : i ? 4 : 0;
-      if (i) return; B.ellipse(this.PX(o.x, o.y) - ox, this.PY(o.x, o.y) - oy, 7, 3, Art.pack(10, 6, 24), 0.4); B.blit(o.a.frame(a, k, d), this.PX(o.x, o.y) - ox, this.PY(o.x, o.y) - oy);
+      if (i) return; this.stood.push([o.a.frame(a, k, d), this.PX(o.x, o.y), this.PY(o.x, o.y)]); B.blit(o.a.frame(a, k, d), this.PX(o.x, o.y) - ox, this.PY(o.x, o.y) - oy);
     });
   }
   tipRef(m) { const r = this.refs[1], x = this.PX(47, 21.4) - this.ox, y = this.PY(47, 21.4) - this.oy; this.b.blit(r.a.frame('refup', Math.floor(this.t * 4) % 2, 0), x, y); }
@@ -427,12 +344,6 @@ class Renderer {
       const [a, b] = this.chn, f = a === c, s = Math.floor(this.t * 5), d = Art.hex(f ? '#4c5370' : '#343a54'), k = Art.pack(255, 255, 255), m = f ? a : b; L.forEach(([x, y], n) => { B.set(x, y, n % 3 === 2 ? d : (n + s) % 19 < 2 ? k : m); if (n % 3 === 0) B.set(x + 1, y, f ? b : d); }); return;
     }
     for (const [x, y] of L) B.set(x, y, c);
-  }
-  shadows(m, S) {
-    const c = Art.pack(18, 8, 30), B = this.b;
-    const cs = this.sunS; for (const s of [0, 1]) { const o = s ? 1 : -1, hx = this.PX(HOOPX[s], 25) - this.ox, hy = this.PY(HOOPX[s], 25) - this.oy; B.ellipse(hx, hy, 6, 3.2, c, 0.26); if (this.v) { const f = hy + this.oy < this.ch / 2 ? -1 : 1; for (let y = 0; y < 3; y++) for (let x = -11; x < 11; x++) B.blend(hx + x, hy + f * 5 + y, c, 0.26); continue; } if (cs) { B.cast(this.hoop[s][0], hx, hy, 0, cs[0], cs[1], c, 0.2); B.cast(this.hoop[s][1], hx, hy, 0, cs[0], cs[1], c, 0.2); } const bx = Math.round(this.PX(HOOPX[s], 25) + o * 7 - (o < 0 ? 4 : 0) - this.ox), by = Math.round(25 * SY - 11 - this.oy); for (let y = 0; y < 22; y++) for (let x = 0; x < 4; x++) B.blend(bx + x, by + y, c, 0.26); }
-    for (const q of S) { const e = q[2]; if (!e) continue; if (cs) { const p = q[3]; B.cast(this.actor(e).frame(p.a, p.f, p.d, p.fl, p.ball), p.x - this.ox, p.gy - this.oy, Math.max(0, p.gy - p.y), cs[0], cs[1], c, 0.3); } const k = clamp(1 - (q[3].h || 0) / 46, 0.45, 1); B.ellipse(q[3].gx - this.ox, q[3].gy - this.oy, 8.6 * k, 4.2 * k, c, 0.42 * k + 0.06); }
-    const b = m.b; if (!b.h && !m.brk && !(b.k === 'dead' && m.ph === 'ft')) { const k = clamp(1 - b.z / 26, 0.4, 1); B.ellipse(this.PX(b.x, b.y) - this.ox, this.PY(b.x, b.y) - this.oy, 4 * k, 2.2 * k, c, 0.5 * k + 0.05); }
   }
   ball(m, nb) {
     const b = nb || m.b, hot = b.shot && b.shot.by && b.shot.by.hot >= 3 && b.shot.kind !== 'ft', p = this.ballXY(b, nb); this.b.blit((hot ? this.fballs : this.balls)[Math.floor(this.t * (b.k === 'dead' ? 6 : 15)) & 7], p[0] - this.ox, p[1] - this.oy + 3);
@@ -647,15 +558,21 @@ class Renderer {
   }
 }
 
-/* a strip of hardwood with real players on it, for the menus */
-function drawStrip(cv, list, T, t, k) {
-  const w = Math.max(60, Math.round(cv.clientWidth / k)), h = Math.max(30, Math.round(cv.clientHeight / k)); if (cv.width !== w || cv.height !== h || !cv._b) { cv.width = w; cv.height = h; cv._g = cv.getContext('2d'); cv._im = cv._g.createImageData(w, h); cv._b = new Art.Buf(1, 1); Object.assign(cv._b, { w, h, px: new Uint32Array(cv._im.data.buffer) }); cv._a = null; }
-  const B = cv._b, nba = real(T), W = nba ? WOOD[FLOOR[T.logo].wood] : WOODS[T.id % WOODS.length], fl = h - 22, c1 = Art.lum(T.c1) < 0.13 ? Art.mixh(T.c1, '#ffffff', 0.12) : T.c1; if (!cv._a || cv._k !== list.map(p => p.id + JSON.stringify(p.look) + p.n).join() + T.c1 + T.c2 + T.logo + T.kit) { cv._k = list.map(p => p.id + JSON.stringify(p.look) + p.n).join() + T.c1 + T.c2 + T.logo + T.kit; const kit = kitsFor(T, T)[0]; cv._a = list.map(p => actorOf(p, kit)); }
-  B.px.fill(Art.hex(Art.mixh(c1, '#0c0a1c', 0.35))); const lc = Art.hex(Art.mixh(c1, '#0c0a1c', 0.2)), em = Logos.has(T.logo) && Logos.get(T.logo, 110), g = em ? { w: 110, a: em.px } : logoGrid(T.logo, 3); if (em) { const mid = w >> 1; for (let y = 0; y < fl; y++) for (let x = 0; x < 110; x++) { const v = em.px[clamp(y + (110 - fl >> 1), 0, 109) * 110 + x]; if (v) B.blend(x + mid - 55, y, v, 0.3); } } else for (let y = 0; y < h; y++) for (let x = 0; x < g.w; x++) if (g.a[clamp(y + (g.w - fl >> 1), 0, g.w - 1) * g.w + x]) { B.set(x + (w - g.w >> 1), y, lc); }
-  B.rect(0, fl, w, 1, Art.INK); for (let y = fl + 1; y < h; y++) B.rect(0, y, w, 1, Art.hex((y - fl) % 5 === 0 ? W.s : (y - fl) % 10 < 5 ? W.a : W.b)); B.rect(0, h - 5, w, 2, Art.hex('#fbf6ee'));
-  const n = list.length, gap = Math.min(46, Math.floor((w - 20) / n));
-  list.forEach((p, i) => { const x = Math.round(w / 2 + (i - (n - 1) / 2) * gap), y = fl + 11 + (i % 2) * 3, a = cv._a[i], q = t + i * 0.7, me = i === (n > 1 ? Math.floor(t / 2.6) % n : 0), an = me ? (n > 1 ? 'drib' : ['drib', 'flex', 'drib', 'intro'][Math.floor(t / 2.6) % 4]) : 'idle', f = Math.floor(q * (an === 'drib' ? 14 : an === 'flex' ? 6 : 5)) % Art.actN(an); B.ellipse(x, y, 8, 3.6, Art.pack(18, 8, 30), 0.4); B.blit(a.frame(an, f, n > 1 ? [1, 1, 0, 7, 7][i] ?? 0 : 1, false, an === 'drib'), x, y); });
-  cv._g.putImageData(cv._im, 0, 0);
+/* real players standing in the arena from the main menu, for the other menus */
+function drawStrip(cv, list, T, t) {
+  const W = Math.max(120, cv.clientWidth), H = Math.max(60, cv.clientHeight), dp = Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1))), k = Math.max(1, Math.floor(H * dp / 60) / dp), w = Math.ceil(W / k), h = Math.ceil(H / k), id = list.map(p => p.id + JSON.stringify(p.look) + p.n).join() + T.c1 + T.c2 + T.logo + T.kit;
+  if (cv.width !== W * dp || cv.height !== H * dp || !cv._b) { cv.width = W * dp; cv.height = H * dp; cv._g = cv.getContext('2d'); const o = cv._o = document.createElement('canvas'); o.width = w; o.height = h; cv._og = o.getContext('2d'); cv._im = cv._og.createImageData(w, h); cv._b = new Art.Buf(1, 1); Object.assign(cv._b, { w, h, px: new Uint32Array(cv._im.data.buffer) }); cv._k = null; }
+  if (cv._k !== id) { cv._k = id; const kit = kitsFor(T, T)[0]; cv._a = list.map(p => actorOf(p, kit)); }
+  const B = cv._b, g = cv._g, o = cv._o, n = list.length, gap = Math.min(n > 1 ? 46 : 0, Math.floor((w - 20) / n)), fy = h - 9, at = []; B.px.fill(0);
+  list.forEach((p, i) => { const x = Math.round(w / 2 + (i - (n - 1) / 2) * gap), y = fy + (i % 2) * 2, q = t + i * 0.7, me = i === (n > 1 ? Math.floor(t / 2.6) % n : 0), an = me ? (n > 1 ? 'drib' : ['drib', 'flex', 'drib', 'intro'][Math.floor(t / 2.6) % 4]) : 'idle', f = Math.floor(q * (an === 'drib' ? 14 : an === 'flex' ? 6 : 5)) % Art.actN(an); at.push([x, y]); B.blit(cv._a[i].frame(an, f, n > 1 ? [1, 1, 0, 7, 7][i] ?? 0 : 1, false, an === 'drib'), x, y); });
+  cv._og.putImageData(cv._im, 0, 0); g.setTransform(dp, 0, 0, dp, 0, 0); g.globalAlpha = 1; g.imageSmoothingEnabled = true;
+  /* the arena: stands, boards and the lit floor */
+  const im = Real.pic('arena'), sh = 356, z = Math.max(W / 1672, H / sh); g.fillStyle = '#0c0b0e'; g.fillRect(0, 0, W, H); if (im) { const sw = W / z, s2 = H / z; g.drawImage(im, Math.min(1672 - sw, Math.max(0, 760 - sw / 2)), 922 - s2, sw, s2, 0, 0, W, H); }
+  const c = Art.rgb(Art.lum(T.c1) < 0.13 ? T.c2 : T.c1).join(), gl = g.createRadialGradient(W / 2, H * 0.62, 0, W / 2, H * 0.62, W * 0.52); gl.addColorStop(0, 'rgba(' + c + ',.34)'); gl.addColorStop(1, 'rgba(' + c + ',0)'); g.fillStyle = gl; g.fillRect(0, 0, W, H);
+  /* what the floor gives back, then the shadow, then the player */
+  g.imageSmoothingEnabled = false; g.save(); g.beginPath(); g.rect(0, (fy + 1) * k, W, H); g.clip(); g.globalAlpha = 0.2; g.translate(0, (fy * 2 + 2) * k); g.scale(1, -1); g.drawImage(o, 0, 0, w * k, h * k); g.restore();
+  for (const [x, y] of at) { g.save(); g.translate(x * k, y * k); g.scale(1, 0.32); const s = g.createRadialGradient(0, 0, 0, 0, 0, 13 * k); s.addColorStop(0, 'rgba(4,2,5,.8)'); s.addColorStop(0.5, 'rgba(4,2,5,.5)'); s.addColorStop(1, 'rgba(4,2,5,0)'); g.fillStyle = s; g.beginPath(); g.arc(0, 0, 13 * k, 0, 7); g.fill(); g.restore(); }
+  g.drawImage(o, 0, 0, w * k, h * k);
 }
 
 /* the title, cut from the same pixel letters as the floor */

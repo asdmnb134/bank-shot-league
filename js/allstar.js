@@ -40,7 +40,7 @@ const Stars = (() => {
     /* the racks */
     deco(R, S) {
       RACKP.forEach(([x, y], r) => S.push([y - 0.4, () => {
-        const B = R.b, X = Math.round(x * SX - R.ox), Y = Math.round(y * SY - R.oy), k = Art.INK, c = Art.hex('#8f97b4'), d = Art.hex('#565d78'); B.ellipse(X, Y, 19, 4, Art.pack(18, 8, 30), 0.4);
+        const B = R.b, X = Math.round(x * SX - R.ox), Y = Math.round(y * SY - R.oy), k = Art.INK, c = Art.hex('#8f97b4'), d = Art.hex('#565d78'); B.ellipse(X, Y, 19, 4, Art.pack(10, 4, 10), 0.5);
         for (const q of [-15, 13]) { B.rect(X + q - 1, Y - 15, 4, 16, k); B.rect(X + q, Y - 14, 2, 14, c); } B.rect(X - 18, Y - 14, 37, 5, k); B.rect(X - 17, Y - 13, 35, 2, c); B.rect(X - 17, Y - 11, 35, 1, d);
         for (let i = 0; i < 5; i++) { const n = r * 5 + i; if (n < this.n || (n === this.n && (this.s === 'aim' || this.s === 'shot'))) continue; const L = gold(n) ? R.mballs || (R.mballs = Art.prop('ball', 1, { 50: '#ffd23a', 51: '#c81e2c' })) : R.balls[1]; B.blit(L, X - 14 + i * 7, Y - 14); }
       }]));

@@ -23,6 +23,8 @@ const BALLS = {
   fame: { n: 'Hall of Fame', c: ['#1d3f9a', '#ffffff'], h: 'Win on Hall of Fame level', ok: S => !!S.hof }
 };
 for (const k in BALLS) { const b = BALLS[k], y = b.y; if (y) { b.h = `Beat ${YARDS[y].boss.join(' ')}`; b.ok = S => !!(S.own && S.own[y]); } }
+/* every ball can be won, or bought with the coins that games pay */
+{ const COST = { white: 150, red: 300, gold: 900, crown: 1200, black: 1800, fame: 2500 }; for (const k in BALLS) if (k !== 'classic') { const b = BALLS[k], won = b.ok; b.cost = COST[k] || 500; b.ok = S => !!(S.buy && S.buy[k]) || won(S); } }
 /* the hours of the day: the sky from top to bottom, what the light does to every colour, and which way the shadows fall */
 const TIMES = {
   sunrise: { n: 'Sunrise', sky: ['#7f9fe0', '#c8b4e0', '#ffd6b4'], mul: [1.05, 0.94, 0.93], add: [10, 3, 8], sh: [-1.25, 0.3], sun: ['#fff0c8', 150], wall: 0.12 },
@@ -51,11 +53,12 @@ const WEATHER = { clear: { n: 'Clear', wet: 0 }, rain: { n: 'Rain', wet: 1, mul:
       const Y = YARDS[k], Z = (this.hour = Y.in ? TIMES.noon : TIMES[this.time] || TIMES.noon), B = (this.bg = new Art.Buf(WW, WH)), r = rng({ city: 11, night: 23, beach: 37, roof: 51, subway: 67, snow: 83, desert: 97 }[k]), sp = (c, q) => { const p = Art.rgb(c), v = 1 + (r() - 0.5) * q; return Art.pack(Math.min(255, p[0] * v), Math.min(255, p[1] * v), Math.min(255, p[2] * v)); };
       // the ground all round
       for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) B.px[y * WW + x] = sp(Y.apron, r() < 0.08 ? 0.3 : 0.07);
-      this[k + 'Top'](B, r, Z);
+      const M = (this.ym = new Uint8Array(WW * WH)); let was = B.px.slice(); const mark = n => { for (let i = 0; i < M.length; i++) if (B.px[i] !== was[i]) M[i] = n; was = B.px.slice(); };
+      this[k + 'Top'](B, r, Z); mark(1);
       // the court: two shades in a big pattern, the arc, the key and the lines, all a little worn
       const three = (x, y) => !isThree(x, y, x < 47 ? HOOPX[0] : HOOPX[1]) && (x < 47 ? x : 94 - x) < 33, key = (x, y) => { const a = x < 47 ? x : 94 - x; return a < 19 && Math.abs(y - 25) < 8; }, fc = (x, y) => hyp((x < 47 ? x : 94 - x) - 19, y - 25) < 6, cc = (x, y) => hyp(x - 47, y - 25) < 6.6, half = x => x < 47;
       const pat = k === 'city' ? (x, y) => ((x + y * 0.8 + 200) / 9 | 0) & 1 : k === 'night' ? (x, y) => (hyp(x - 47, (y - 25)) / 5.5 | 0) & 1 : k === 'beach' ? (x, y) => ((x + Math.sin(y * 0.42) * 2.6 + 200) / 7 | 0) & 1 : k === 'roof' ? (x, y) => ((Math.abs(x - 47) + Math.abs(y - 25) * 1.2) / 8 | 0) & 1 : k === 'subway' ? (x, y) => ((x / 6 | 0) + (y / 6 | 0)) & 1 : k === 'snow' ? (x, y) => ((x + Math.abs(((y + 60) % 12) - 6) * 1.3 + 200) / 8 | 0) & 1 : (x, y) => (((x + 200) / 5 | 0) + ((Math.abs(((x + 200) % 5) - 2.5) * 1.6 + y + 90) / 6 | 0)) & 1;
-      const C = {}; for (const n of ['a', 'b', 'arc', 'arc2', 'key', 'line']) C[n] = Y[n]; C.key2 = mix(Y.key, '#000000', 0.07);
+      this.ypat = pat; const C = {}; for (const n of ['a', 'b', 'arc', 'arc2', 'key', 'line']) C[n] = Y[n]; C.key2 = mix(Y.key, '#000000', 0.07);
       const sun = (x, y) => { const a = (Math.atan2(y - 25, x - (x < 47 ? HOOPX[0] : HOOPX[1])) + 7) / 0.26 | 0; return a & 1; };
       for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
         const x = (i + 0.5) / SX, y = (j + 0.5) / SY, x1 = x + 1.6 / SX, y1 = y + 1.01 / SY, a = x < 47 ? x : 94 - x, ed = f => { const v = f(x, y); return v !== f(x1, y) || v !== f(x, y1); };
@@ -63,12 +66,12 @@ const WEATHER = { clear: { n: 'Clear', wet: 0 }, rain: { n: 'Rain', wet: 1, mul:
         const w = r(); B.px[(Y0 + j) * WW + X0 + i] = ln && w > 0.05 ? hx(C.line) : sp(w < 0.018 ? mix(c, Y.apron, 0.55) : c, 0.055);
       }
       const L = hx(Y.line); B.rect(X0 - 2, Y0 - 2, cw + 4, 2, L); B.rect(X0 - 2, Y0 + ch, cw + 4, 2, L); B.rect(X0 - 2, Y0, 2, ch, L); B.rect(X0 + cw, Y0, 2, ch, L);
-      // cracks, where the paint has given way
+      was = B.px.slice(); // cracks, where the paint has given way
       if (k !== 'beach') for (let n = 0; n < 7; n++) { let x = X0 + r() * cw, y = Y0 + r() * ch, a = r() * 6.28; for (let i = 0; i < 26 + r() * 40; i++) { a += (r() - 0.5) * 0.9; x += Math.cos(a); y += Math.sin(a) * 0.6; B.blend(x, y, Art.INK, 0.34); } }
       else for (let n = 0; n < 60; n++) { const x = X0 + r() * cw, y = Y0 + (r() < 0.5 ? r() * 14 : ch - r() * 14), R = 3 + r() * 9; for (let j = -R; j <= R; j++) for (let i = -R * 2; i <= R * 2; i++) if (hyp(i / 2, j) < R * (0.6 + r() * 0.5) && r() < 0.42) B.blend(x + i, y + j, hx('#e8d3a4'), 0.55); }
-      if (this.own) this.ownIt(B);
-      if (this.wx === 'rain') this.wetted(B, r, Z);
-      if (this.wx === 'snow' || k === 'snow') this.snowed(B, r, k === 'snow' ? 0.5 : 0.8);
+      mark(2); if (this.own) { this.ownIt(B); mark(3); }
+      if (this.wx === 'rain') { this.wetted(B, r, Z, () => { was = B.px.slice(); }); mark(2); }
+      if (this.wx === 'snow' || k === 'snow') { this.snowed(B, r, k === 'snow' ? 0.5 : 0.8); mark(2); }
       this.light(k, Z);
     },
     /* the court belongs to whoever beat its boss: a crown in the circle and their name along the sideline */
@@ -84,9 +87,10 @@ const WEATHER = { clear: { n: 'Clear', wet: 0 }, rain: { n: 'Rain', wet: 1, mul:
       if (!Z.moon && !o.bare) for (const [x, y, w] of [[90, 8, 46], [330, 5, 60], [560, 11, 40], [730, 6, 34]]) { const a = glow(mix('#ffffff', C[2], Z.sun ? 0.5 : 0.05)), b = glow(mix('#e2f6fb', C[1], Z.sun ? 0.5 : 0.1)); B.rect(x, y, w, 4, a); B.rect(x + 7, y - 3, w * 0.5, 4, a); B.rect(x + 3, y + 4, w - 9, 2, b); }
     },
     /* a soaked floor: darker paint, and puddles that hold a piece of the sky */
-    wetted(B, r, Z) {
+    wetted(B, r, Z, dry) {
       const G = Array.from({ length: 60 * 30 }, () => r()), nz = (x, y) => { const a = x / 26, b = y / 13, i = a | 0, j = b | 0, u = a - i, v = b - j, s = q => q * q * (3 - 2 * q), g = (p, q) => G[(q % 30) * 60 + p % 60], p = s(u), q = s(v); return lerp(lerp(g(i, j), g(i + 1, j), p), lerp(g(i, j + 1), g(i + 1, j + 1), p), q); }, c = hx(mix(Z.sky[1], '#c8dcf0', 0.4)), w = hx('#f4faff');
-      for (let y = 92; y < WH; y++) for (let x = 0; x < WW; x++) { const q = y * WW + x, v = B.px[q], n = nz(x, y); B.px[q] = Art.pack((v & 255) * 0.86, (v >> 8 & 255) * 0.87, (v >> 16 & 255) * 0.92); if (n > 0.71) { B.blend(x, y, c, n > 0.735 ? 0.4 : 0.2); if (n > 0.735 && nz(x, y - 1) <= 0.735) B.blend(x, y, w, 0.5); } }
+      for (let q = 92 * WW; q < WW * WH; q++) { const v = B.px[q]; B.px[q] = Art.pack((v & 255) * 0.86, (v >> 8 & 255) * 0.87, (v >> 16 & 255) * 0.92); } dry();
+      for (let y = 92; y < WH; y++) for (let x = 0; x < WW; x++) { const n = nz(x, y); if (n > 0.71) { B.blend(x, y, c, n > 0.735 ? 0.4 : 0.2); if (n > 0.735 && nz(x, y - 1) <= 0.735) B.blend(x, y, w, 0.5); } }
     },
     /* blown snow: deep around the court, thin and patchy on it */
     snowed(B, r, much) {
@@ -105,7 +109,7 @@ const WEATHER = { clear: { n: 'Clear', wet: 0 }, rain: { n: 'Rain', wet: 1, mul:
     /* laid over the finished picture, before anything that is written on the glass. The sky, lit windows and neon keep their own light */
     grade() {
       const T = this.tone, P = this.b.px, W = this.W, H = this.H, gx = this.ox + WX, gy = this.oy + WT, M = this.lampMap; if (!T) return;
-      for (let y = 0, q = 0; y < H; y++) { const wy = clamp(gy + y, 0, WH - 1) * WW; let t = T[0]; for (let x = 0; x < W; x++, q++) { const v = P[q]; if (v >>> 24 === 254) { P[q] = (v | 0xff000000) >>> 0; continue; } if (M) { const wx = gx + x; t = T[wx < 0 || wx >= WW ? 0 : M[wy + wx]]; } P[q] = (0xff000000 | t[512 + (v >> 16 & 255)] << 16 | t[256 + (v >> 8 & 255)] << 8 | t[v & 255]) >>> 0; } }
+      for (let y = 0, q = 0; y < H; y++) { const wy = clamp(gy + y, 0, WH - 1) * WW; let t = T[0]; for (let x = 0; x < W; x++, q++) { const v = P[q]; if (!v) continue; if (v >>> 24 === 254) { P[q] = (v | 0xff000000) >>> 0; continue; } if (M) { const wx = gx + x; t = T[wx < 0 || wx >= WW ? 0 : M[wy + wx]]; } P[q] = (v & 0xff000000 | t[512 + (v >> 16 & 255)] << 16 | t[256 + (v >> 8 & 255)] << 8 | t[v & 255]) >>> 0; } }
     },
     /* rain and snow in front of everything, and little rings where the drops land */
     weather(dt) {
@@ -209,24 +213,6 @@ const WEATHER = { clear: { n: 'Clear', wet: 0 }, rain: { n: 'Rain', wet: 1, mul:
       B.rect(X0 - 67, Y0 + ch + 19, cw + 134, 3, hx('#9a9fac')); B.rect(X0 - 67, Y0 + ch + 22, cw + 134, 1, Art.INK);
       for (const x of [X0 - 70, X0 + cw + 66]) { B.rect(x - 1, 90, 6, Y0 + ch - 68, Art.INK); B.rect(x, 91, 4, Y0 + ch - 70, hx(wire)); for (let y = 96; y < Y0 + ch + 18; y += 5) B.rect(x, y, 4, 1, hx(mix(wire, '#0a0c1e', 0.35))); for (let y = 100; y < Y0 + ch + 20; y += 52) { B.rect(x - 2, y - 1, 8, 7, Art.INK); B.rect(x - 1, y, 6, 5, hx(mix(wire, '#0a0c1e', 0.35))); } }
     },
-    /* plain walls, padding and banners around the practice floor */
-    gymWalls() {
-      const B = this.bg, T = this.home, c1 = Art.lum(T.c1) < 0.13 ? mix(T.c1, '#ffffff', 0.12) : T.c1, H = Y0 - 30, wall = '#c9cede', on = c => (Art.lum(c) > 0.55 ? '#1c1a28' : '#ffffff');
-      B.rect(0, 0, WW, H, hx(wall)); for (let y = 0; y < H; y += 8) { B.rect(0, y + 7, WW, 1, hx('#b7bdd0')); for (let x = (y / 8 & 1) * 11; x < WW; x += 22) B.rect(x, y, 1, 7, hx('#b7bdd0')); }
-      for (let x = 14; x < WW; x += 98) { B.rect(x - 1, 3, 62, 15, Art.INK); B.rect(x, 4, 60, 13, hx('#8fd0ee')); B.rect(x, 4, 60, 4, hx('#c8ecfa')); for (let q = 15; q < 60; q += 15) B.rect(x + q, 4, 1, 13, hx('#5a7a94')); }
-      B.rect(0, H - 34, WW, 34, Art.INK); for (let x = 0; x < WW; x += 30) { B.rect(x + 1, H - 33, 28, 32, hx(c1)); B.rect(x + 1, H - 33, 28, 2, hx(mix(c1, '#ffffff', 0.25))); B.rect(x + 27, H - 33, 2, 32, hx(mix(c1, '#000000', 0.22))); }
-      const say = (t, x) => { const w = Art.textW(t, { k: 2, bold: 1 }); B.rect(x - (w >> 1) - 7, H - 58, w + 14, 22, Art.INK); B.rect(x - (w >> 1) - 6, H - 57, w + 12, 20, hx(T.c2 && T.c2 !== T.c1 ? T.c2 : '#ffffff')); B.text(t, x - (w >> 1), H - 54, hx(on(T.c2)), { k: 2, bold: 1 }); };
-      say(T.name.toUpperCase(), WW / 2); say('PRACTICE', WW / 2 - 236); say('PRACTICE', WW / 2 + 236);
-      // folded seats along the near side and the two ends
-      for (const [x, y, w, h] of [[0, Y0 + ch + 20, WW, WH], [0, H, X0 - 58, WH], [X0 + cw + 58, H, WW, WH]]) { B.rect(x, y, w, h, hx('#3a3f5c')); }
-      for (let y = Y0 + ch + 22; y < WH; y += 9) { B.rect(0, y, WW, 6, hx('#59608a')); B.rect(0, y, WW, 1, hx('#7a82b0')); B.rect(0, y + 6, WW, 1, Art.INK); }
-      for (let q = 0; q < 7; q++) for (const x of [X0 - 66 - q * 9, X0 + cw + 60 + q * 9]) { B.rect(x, H, 6, Y0 + ch + 20 - H, hx('#59608a')); B.rect(x, H, 1, Y0 + ch + 20 - H, hx('#7a82b0')); B.rect(x + 6, H, 1, Y0 + ch + 20 - H, Art.INK); }
-      B.rect(X0 - 58, H, cw + 116, 2, Art.INK);
-      // a rack of balls, a water cooler and a bench
-      const rack = x => { const y = Y0 - 9; B.rect(x - 1, y - 21, 50, 4, Art.INK); B.rect(x, y - 20, 48, 2, hx('#8f97b4')); B.rect(x - 1, y - 9, 50, 4, Art.INK); B.rect(x, y - 8, 48, 2, hx('#8f97b4')); for (const q of [0, 45]) { B.rect(x + q - 1, y - 24, 5, 25, Art.INK); B.rect(x + q, y - 23, 3, 23, hx('#565d78')); } for (let i = 0; i < 6; i++) for (const j of [0, 12]) B.blit(this.balls[(i + j) & 7], x + 7 + i * 7, y - 22 + j); };
-      rack(X0 + 330); rack(X0 + 392); { const x = X0 + 300, y = Y0 - 9; B.rect(x - 1, y - 24, 14, 25, Art.INK); B.rect(x, y - 23, 12, 13, hx('#7cd0f4')); B.rect(x, y - 23, 12, 3, hx('#d8f2fc')); B.rect(x, y - 10, 12, 10, hx('#f0f0f6')); }
-      B.rect(X0 + 100, Y0 - 24, 126, 6, Art.INK); B.rect(X0 + 101, Y0 - 23, 124, 3, hx('#b07a44')); for (const q of [106, 160, 214]) B.rect(X0 + q, Y0 - 18, 3, 8, Art.INK);
-    },
     /* people who stopped to watch, in ordinary clothes */
     makeGang(k) {
       const cl = ['#f2f2f7', '#26262e', '#d8323a', '#3a66c8', '#ffb53a', '#2f9c6a', '#8a4fb0', '#e8763a', '#6f7a94'], P = this.yard === 'gym' ? 0 : 15, F = (this.fans = []); this.low = []; const xs = []; for (let i = 0; i < P; i++) xs.push(-52 + i * (cw + 104) / (P - 1) + rnd(-11, 11));
@@ -236,7 +222,7 @@ const WEATHER = { clear: { n: 'Clear', wet: 0 }, rain: { n: 'Rain', wet: 1, mul:
     gang(f, dt) {
       const x = f.x - this.ox, y = f.y - this.oy; if (x < -20 || x > this.W + 20) return; const hot = this.crowd > f.th; f.up = clamp(f.up + dt * (hot ? 4 : -1.3), 0, 1); let a = 'idle', k = Math.floor(this.t * 3.4 * f.sp + f.ph) % 4, z = 0;
       if (f.up > 0.3) { const q = this.t * f.sp; if (this.crowd > 0.75 && f.th < 0.45) { a = 'jumpjoy'; k = 1 + Math.floor(q * 8 + f.ph) % 3; z = Math.abs(Math.sin(q * 7 + f.ph)) * 4; } else if (f.ph < 3) { a = 'roar'; k = Math.floor(q * 6) % Art.actN('roar'); } else { a = 'clap'; k = Math.floor(q * 8 + f.ph) % 2; } }
-      this.b.ellipse(x, y, 7, 3, Art.pack(18, 8, 30), 0.36); this.b.blit(f.a.frame(a, k, f.d), x, y - z);
+      const s = f.a.frame(a, k, f.d); this.stood.push([s, f.x, f.y, z]); this.b.blit(s, x, y - z);
     },
     /* the sea keeps moving, and moths circle the lamps */
     yardLife(dt) {

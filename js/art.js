@@ -8,7 +8,7 @@ const Art = (() => {
   const hex = h => pack(...rgb(h));
   const mixh = (a, b, t) => { const x = rgb(a), y = rgb(b); return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
   const lum = h => { const c = rgb(h); return (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255; };
-  const INK = pack(20, 14, 26);
+  const INK = pack(5, 3, 4);
   Object.assign(A, { rgb, pack, hex, mixh, lum, INK });
   A.ballC = ['#ee7a2e', '#5f2716'];                       // the ball everybody plays with: leather and seams
 
@@ -22,13 +22,13 @@ const Art = (() => {
       return { box, off, zo, px, dz: RAW.subarray(o.dz[0], o.dz[0] + o.dz[1]) };
     };
     A.body = {}; for (const b in M.body) { A.body[b] = set(M.body[b]); A.body[b].fr = new Int16Array(buf, M.body[b].fr[0], M.body[b].fr[1] / 2); A.body[b].table = M.body[b].table; A.body[b].nf = M.body[b].nf; }
-    A.heads = M.head.sets.map(set); A.bustS = set(M.bust); A.propS = set(M.props);
+    A.heads = M.head.sets.map(set); A.bustS = set(M.bust); A.heroS = set(M.hero); A.propS = set(M.props);
     orientAt = new Map(M.head.orients.map((o, i) => [o.join(), i])); A.ready = true;
   };
 
   /* ---------- colours ---------- */
-  const ramp = (P, id, h, f = [0.52, 0.8, 1, 1.1]) => {
-    const c = rgb(h), d = [24, 16, 52];
+  const ramp = (P, id, h, f = [0.44, 0.74, 0.98, 1.12]) => {
+    const c = rgb(h), d = [30, 12, 34];
     for (let s = 0; s < 4; s++) { const k = f[s], t = s === 0 ? 0.2 : s === 1 ? 0.06 : 0, a = s === 3 ? 16 : 0; for (let j = 0; j < 3; j++) P[(id * 4 + s) * 3 + j] = clamp(c[j] * k + d[j] * t + a, 0, 255); }
   };
   const flat = (P, id, h) => { const c = rgb(h); for (let s = 0; s < 4; s++) for (let j = 0; j < 3; j++) P[(id * 4 + s) * 3 + j] = c[j]; };
@@ -65,6 +65,9 @@ const Art = (() => {
       }
     }
   }
+  /* Light falls in from the upper left, as it does in the hall: edges that face it are bright, the ones that look away are dark. Hair is mottled in little blocks that move with the head */
+  const HAIR = new Uint8Array(64), LITE = new Uint8Array(64).fill(1); for (const i of [33, 37, 40, 46]) HAIR[i] = 1; for (const i of [31, 32, 34, 45, 49]) LITE[i] = 0;
+  let nx = 0, ny = 0; const spot = (x, y) => { x = (x - nx + 64) >> 1; y = (y - ny + 64) >> 1; const h = Math.imul(x * 73 + y * 151 + (x ^ y) * 37, 2654435761) >>> 24; return h < 70 ? 0.72 : h < 120 ? 0.88 : h > 218 ? 1.34 : h > 170 ? 1.14 : 1; };
   /* turns ids and depth into a trimmed, outlined sprite: { w, h, x, y, px } with x,y relative to the anchor */
   function finish(I, Z, W, H, P, ax, ay, edge = 9, ink = INK, rim = true) {
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
@@ -75,8 +78,9 @@ const Art = (() => {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = y * W + x, v = I[i], l = x > 0 ? i - 1 : i, r = x < W - 1 ? i + 1 : i, u = y > 0 ? i - W : i, d = y < H - 1 ? i + W : i;
       if (v) {
-        const z = Z[i] - edge, c = v * 3; let R = P[c], G = P[c + 1], B = P[c + 2];
-        if ((I[l] && Z[l] < z) || (I[r] && Z[r] < z) || (I[u] && Z[u] < z) || (I[d] && Z[d] < z)) { R = R * 0.3 + ir * 0.55; G = G * 0.3 + ig * 0.55; B = B * 0.3 + ib * 0.55; }
+        const z = Z[i] - edge, c = v * 3; let R = P[c], G = P[c + 1], B = P[c + 2]; const id = v >> 2;
+        if (LITE[id]) { const far = Z[i] + edge; let k = 1, w = 0; if (HAIR[id]) { k = spot(x, y); w = (k - 1) * 9; } const rt = !I[l] || Z[l] > far, up = !I[u] || Z[u] > far; if (rt) { k *= 1.2; w += 13; } if (up) { k *= 1.1; w += 8; } if (!rt && (!I[r] || Z[r] > far)) k *= 0.74; if (!up && (!I[d] || Z[d] > far)) k *= 0.84; R = Math.min(255, Math.max(0, R * k + w)); G = Math.min(255, Math.max(0, G * k + w)); B = Math.min(255, Math.max(0, B * k + w)); }
+        if ((I[l] && Z[l] < z) || (I[r] && Z[r] < z) || (I[u] && Z[u] < z) || (I[d] && Z[d] < z)) { R = R * 0.1 + ir * 0.9; G = G * 0.1 + ig * 0.9; B = B * 0.1 + ib * 0.9; }
         px[(y - y0) * w + x - x0] = (255 << 24 | B << 16 | G << 8 | R) >>> 0;
       } else if (rim && (I[l] || I[r] || I[u] || I[d])) px[(y - y0) * w + x - x0] = ink;
     }
@@ -103,7 +107,7 @@ const Art = (() => {
       const L = this.look, I = bufI, Z = bufZ; I.fill(0); Z.fill(255);
       layer(this.S, c, 1, 1, 0, W, H, I, Z, flip, M.W);
       const o = orientAt.get([((this.info(c, 3) + 8 & 15) + 16) % 16 - 8, this.info(c, 4), this.info(c, 5)].join()) || 0, hx = this.info(c, 0) - M.head.W / 2, hy = this.info(c, 1) - (M.head.H - M.head.pad), hz = this.info(c, 2) - 120;
-      const put = n => { const a = M.head.layers[n]; if (a) layer(A.heads[a[0]], a[1] + o, (flip ? M.W - M.head.W - hx : hx) + 1, hy + 1, hz, W, H, I, Z, flip, M.head.W); };
+      nx = (flip ? M.W - M.head.W - hx : hx) + 1; ny = hy + 1; const put = n => { const a = M.head.layers[n]; if (a) layer(A.heads[a[0]], a[1] + o, (flip ? M.W - M.head.W - hx : hx) + 1, hy + 1, hz, W, H, I, Z, flip, M.head.W); };
       put('head'); if (L.beard) put('beard:' + L.beard); if (L.style) put('hair:' + L.style); if (L.band) put('gear:band'); if (L.gear) put('gear:' + L.gear); if (L.hood) put('gear:hoodd'); if (L.hat) put('gear:' + L.hat);
       if ((this.num != null || this.kit.street) && (this.kit.pat || this.kit.word)) this.pattern(I, c, flip);
       if (this.num != null && Math.abs(this.info(c, 11)) > 84) this.number(I, c, flip);
@@ -118,13 +122,13 @@ const Art = (() => {
       for (let y = 0; y < H; y++) { I2.set(I.subarray(y * W, y * W + W), (y + ey) * W2 + ex); Z2.set(Z.subarray(y * W, y * W + W), (y + ey) * W2 + ex); }
       const o = orientAt.get([((this.info(c, 3) + 8 & 15) + 16) % 16 - 8, this.info(c, 4), this.info(c, 5)].join()) || 0, hz = this.info(c, 2) - 120, put = n => { const a = hd.layers[n]; if (a) layer(A.heads[a[0]], a[1] + o, 4, 4, hz, HW, HH, hI, hZ, flip, hd.W); };
       put('head'); if (L.beard) put('beard:' + L.beard); if (L.style) put('hair:' + L.style); if (L.band) put('gear:band'); if (L.gear) put('gear:' + L.gear); if (L.hood) put('gear:hoodd'); if (L.hat) put('gear:' + L.hat);
-      const ax = 4 + hd.W / 2, ay = 4 + hd.H - hd.pad, nx = (flip ? M.W - this.info(c, 0) : this.info(c, 0)) + 1 + ex, ny = this.info(c, 1) + 1 + ey, g = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? 0 : hI[y * HW + x]);
+      const ax = 4 + hd.W / 2, ay = 4 + hd.H - hd.pad, bx0 = (flip ? M.W - this.info(c, 0) : this.info(c, 0)) + 1 + ex, by0 = this.info(c, 1) + 1 + ey, g = (x, y) => (x < 0 || y < 0 || x >= HW || y >= HH ? 0 : hI[y * HW + x]);
       for (let y = 0; y < HH; y++) for (let x = 0; x < HW; x++) {
         const p = hI[y * HW + x], a = g(x, y - 1), b = g(x + 1, y), l = g(x - 1, y), d = g(x, y + 1), z = hZ[y * HW + x]; if (!p && !a && !b && !l && !d) continue;
         const q = [l === a && l !== d && a !== b ? a : p, a === b && a !== l && b !== d ? b : p, d === l && d !== b && l !== a ? l : p, b === d && b !== a && d !== l ? d : p];
-        for (let k = 0; k < 4; k++) { if (!q[k]) continue; const X = nx + (x - ax) * 2 + (k & 1), Y = ny + (y - ay) * 2 + (k >> 1) - 7, i = Y * W2 + X; if (X < 0 || Y < 0 || X >= W2 || Y >= H2) continue; const zz = p ? z : hz + 120; if (zz - 4 < Z2[i]) { Z2[i] = zz; I2[i] = q[k]; } }
+        for (let k = 0; k < 4; k++) { if (!q[k]) continue; const X = bx0 + (x - ax) * 2 + (k & 1), Y = by0 + (y - ay) * 2 + (k >> 1) - 7, i = Y * W2 + X; if (X < 0 || Y < 0 || X >= W2 || Y >= H2) continue; const zz = p ? z : hz + 120; if (zz - 4 < Z2[i]) { Z2[i] = zz; I2[i] = q[k]; } }
       }
-      if (ball && this.info(c, 8) >= 0) { const s = M.props.sprites.midball, bx = Math.round(this.info(c, 6) / 4), by = Math.round(this.info(c, 7) / 4); layer(A.propS, s.i + (f % s.n), (flip ? M.W - 1 - bx : bx) - s.W / 2 + 1 + ex, by - (s.H - s.pad) + ey - 1, this.info(c, 8) - 126, W2, H2, I2, Z2, false, s.W); }
+      nx = bx0; ny = by0; if (ball && this.info(c, 8) >= 0) { const s = M.props.sprites.midball, bx = Math.round(this.info(c, 6) / 4), by = Math.round(this.info(c, 7) / 4); layer(A.propS, s.i + (f % s.n), (flip ? M.W - 1 - bx : bx) - s.W / 2 + 1 + ex, by - (s.H - s.pad) + ey - 1, this.info(c, 8) - 126, W2, H2, I2, Z2, false, s.W); }
       return finish(I2, Z2, W2, H2, flip && this.P2 ? this.P2 : this.P, M.W / 2 + 1 + ex, M.H - M.pad + 1 + ey, 9, hot === 2 ? AURA : hot ? HOT : INK);
     }
     /* stripes, sashes and the rest, painted over the plain front and back of the jersey */
@@ -160,9 +164,15 @@ const Art = (() => {
   /* big head and shoulders for menus */
   const BW = M.bust.W + 2, BH = M.bust.H + 2, bI = new Uint8Array(BW * BH), bZ = new Uint8Array(BW * BH);
   A.bust = (kit, look) => {
-    bI.fill(0); bZ.fill(255); const P = A.palette(kit, look), put = n => { const i = M.bust.layers.indexOf(n); if (i >= 0) layer(A.bustS, i, 1, 1, 0, BW, BH, bI, bZ, false, M.bust.W); };
+    bI.fill(0); bZ.fill(255); nx = ny = 0; const P = A.palette(kit, look), put = n => { const i = M.bust.layers.indexOf(n); if (i >= 0) layer(A.bustS, i, 1, 1, 0, BW, BH, bI, bZ, false, M.bust.W); };
     put('body'); put('head'); if (look.beard) put('beard:' + look.beard); if (look.style) put('hair:' + look.style); if (look.band) put('gear:band'); if (look.gear) put('gear:' + look.gear); if (look.hood) put('gear:hoodd'); if (look.hat) put('gear:' + look.hat);
     return finish(bI, bZ, BW, BH, P, 0, 0, 12);
+  };
+  /* a head for the figure on the main menu, seen from behind and turned to the side: one pixel here is one block there */
+  A.heroHead = (look, kit) => {
+    const h = M.hero, w = h.W + 2, H2 = h.H + 2, I = new Uint8Array(w * H2), Z = new Uint8Array(w * H2).fill(255), put = k => { const i = h.layers.indexOf(k); if (i >= 0) layer(A.heroS, i, 1, 1, 0, w, H2, I, Z, false, h.W); }; nx = ny = 0;
+    put('head'); if (look.beard) put('beard:' + look.beard); if (look.style) put('hair:' + look.style); if (look.band) put('gear:band'); if (look.gear) put('gear:' + look.gear); if (look.hood) put('gear:hoodd'); if (look.hat) put('gear:' + look.hat);
+    return finish(I, Z, w, H2, A.palette(kit, look), h.W / 2 + 1, h.H - h.pad + 1, 8);
   };
   /* a prop with its own colours: cols maps id -> hex */
   A.prop = (name, i, cols, o = {}) => {
@@ -174,11 +184,13 @@ const Art = (() => {
   A.canvas = (s, k = 1) => { const c = document.createElement('canvas'); c.width = s.w; c.height = s.h; const g = c.getContext('2d'); g.putImageData(new ImageData(new Uint8ClampedArray(s.px.buffer, s.px.byteOffset, s.px.byteLength), s.w, s.h), 0, 0); if (k !== 1) { c.style.width = s.w * k + 'px'; c.style.height = s.h * k + 'px'; } c.style.imageRendering = 'pixelated'; return c; };
 
   /* ---------- pixel buffer ---------- */
+  /* a colour at strength a laid over a pixel that may be see-through itself */
+  const laid = (d, r, g, b, a) => { const q = (d >>> 24) / 255 * (1 - a), o = a + q; if (o < 0.004) return 0; return (o * 255 << 24 | ((d >> 16 & 255) * q + b * a) / o << 16 | ((d >> 8 & 255) * q + g * a) / o << 8 | ((d & 255) * q + r * a) / o) >>> 0; };
   class Buf {
     constructor(w, h) { this.w = w; this.h = h; this.px = new Uint32Array(w * h); }
     rect(x, y, w, h, c) { x = Math.round(x); y = Math.round(y); const x1 = Math.min(this.w, x + w), y1 = Math.min(this.h, y + h); x = Math.max(0, x); y = Math.max(0, y); if (x1 <= x) return; for (; y < y1; y++) this.px.fill(c, y * this.w + x, y * this.w + x1); }
     set(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.px[y * this.w + x] = c; }
-    blend(x, y, c, a) { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= this.w || y >= this.h) return; const i = y * this.w + x, d = this.px[i], b = 1 - a; this.px[i] = (255 << 24 | ((d >> 16 & 255) * b + (c >> 16 & 255) * a) << 16 | ((d >> 8 & 255) * b + (c >> 8 & 255) * a) << 8 | ((d & 255) * b + (c & 255) * a)) >>> 0; }
+    blend(x, y, c, a) { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= this.w || y >= this.h) return; const i = y * this.w + x, d = this.px[i], b = 1 - a; if (d >>> 24 < 255) { this.px[i] = laid(d, c & 255, c >> 8 & 255, c >> 16 & 255, a); return; } this.px[i] = (255 << 24 | ((d >> 16 & 255) * b + (c >> 16 & 255) * a) << 16 | ((d >> 8 & 255) * b + (c >> 8 & 255) * a) << 8 | ((d & 255) * b + (c & 255) * a)) >>> 0; }
     blit(s, x, y) {
       x = Math.round(x + s.x); y = Math.round(y + s.y); const x0 = Math.max(0, -x), x1 = Math.min(s.w, this.w - x), y0 = Math.max(0, -y), y1 = Math.min(s.h, this.h - y), P = this.px, S = s.px;
       for (let j = y0; j < y1; j++) { let a = j * s.w + x0, b = (y + j) * this.w + x + x0; for (let i = x0; i < x1; i++, a++, b++) { const v = S[a]; if (v) P[b] = v; } }
@@ -186,13 +198,13 @@ const Art = (() => {
     /* like blit, but mixed with a colour (shade) or see-through (alpha) */
     tint(s, x, y, c, k, alpha = 1) {
       x = Math.round(x + s.x); y = Math.round(y + s.y); const x0 = Math.max(0, -x), x1 = Math.min(s.w, this.w - x), y0 = Math.max(0, -y), y1 = Math.min(s.h, this.h - y), P = this.px, S = s.px, cr = c & 255, cg = c >> 8 & 255, cb = c >> 16 & 255, q = 1 - k;
-      for (let j = y0; j < y1; j++) { let a = j * s.w + x0, b = (y + j) * this.w + x + x0; for (let i = x0; i < x1; i++, a++, b++) { const v = S[a]; if (!v) continue; let r = (v & 255) * q + cr * k, g = (v >> 8 & 255) * q + cg * k, l = (v >> 16 & 255) * q + cb * k; if (alpha < 1) { const d = P[b], n = 1 - alpha; r = r * alpha + (d & 255) * n; g = g * alpha + (d >> 8 & 255) * n; l = l * alpha + (d >> 16 & 255) * n; } P[b] = (255 << 24 | l << 16 | g << 8 | r) >>> 0; } }
+      for (let j = y0; j < y1; j++) { let a = j * s.w + x0, b = (y + j) * this.w + x + x0; for (let i = x0; i < x1; i++, a++, b++) { const v = S[a]; if (!v) continue; let r = (v & 255) * q + cr * k, g = (v >> 8 & 255) * q + cg * k, l = (v >> 16 & 255) * q + cb * k; if (alpha < 1) { const d = P[b], n = 1 - alpha; if (d >>> 24 < 255) { P[b] = laid(d, r, g, l, alpha); continue; } r = r * alpha + (d & 255) * n; g = g * alpha + (d >> 8 & 255) * n; l = l * alpha + (d >> 16 & 255) * n; } P[b] = (255 << 24 | l << 16 | g << 8 | r) >>> 0; } }
     }
     /* the same sprite upside down, fading with distance: a reflection in a polished floor. y is the ground line, up how far the feet are above it */
     mirror(s, x, y, up, alpha, x0, y0, x1, y1) {
       x = Math.round(x + s.x); x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(this.w, x1); y1 = Math.min(this.h, y1); const P = this.px, S = s.px;
       for (let j = 0; j < s.h; j++) { const d = -(s.y + j) + up, Y = Math.round(y + d * 0.92); if (d < 0 || Y < y0 || Y >= y1) continue; const k = alpha * (1 - d / 58); if (k <= 0.02) continue; const q = 1 - k;
-        for (let i = 0, a = j * s.w; i < s.w; i++, a++) { const v = S[a]; if (!v) continue; const X = x + i; if (X < x0 || X >= x1) continue; const b = Y * this.w + X, e = P[b]; P[b] = (255 << 24 | ((e >> 16 & 255) * q + (v >> 16 & 255) * k) << 16 | ((e >> 8 & 255) * q + (v >> 8 & 255) * k) << 8 | ((e & 255) * q + (v & 255) * k)) >>> 0; } }
+        for (let i = 0, a = j * s.w; i < s.w; i++, a++) { const v = S[a]; if (!v) continue; const X = x + i; if (X < x0 || X >= x1) continue; const b = Y * this.w + X, e = P[b]; if (e >>> 24 < 255) { P[b] = laid(e, v & 255, v >> 8 & 255, v >> 16 & 255, k); continue; } P[b] = (255 << 24 | ((e >> 16 & 255) * q + (v >> 16 & 255) * k) << 16 | ((e >> 8 & 255) * q + (v >> 8 & 255) * k) << 8 | ((e & 255) * q + (v & 255) * k)) >>> 0; } }
     }
     line(x0, y0, x1, y1, c) { x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1); const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy; for (;;) { this.set(x0, y0, c); if (x0 === x1 && y0 === y1) return; const f = 2 * e; if (f >= dy) { e += dy; x0 += sx; } if (f <= dx) { e += dx; y0 += sy; } } }
     /* a long shadow thrown by a low sun: the sprite laid down on the floor. kx, ky: how far it leans for every pixel of height */

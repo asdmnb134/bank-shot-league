@@ -35,16 +35,24 @@ const Bug = (() => {
     g.putImageData(im, 0, 0);
     if (!E) { const t = document.createElement('canvas'); drawLogo(t, T.logo, T.c1, T.c2); g.imageSmoothingEnabled = false; g.save(); g.beginPath(); g.arc(n / 2, n / 2, r - W, 0, 7); g.clip(); g.drawImage(t, 0, 0, n, n); g.restore(); }
   }
-  /* a big foam hand holding up three fingers */
-  function hand(cv, pal) {
-    const c = far(pal.main, pal.a) > 0.26 ? pal.main : pal.f, d = Art.mixh(c, '#000000', 0.22), l = Art.mixh(c, '#ffffff', 0.35), t = best([pal.num, pal.a, INK, WHITE], c, 3.3);
-    put(cv, Logos.make(60, g => {
-      g.l(d, 15, [[33, 54], [24, 20]]).l(c, 12.5, [[32, 54], [23, 20]]).l(d, 15, [[67, 54], [76, 20]]).l(c, 12.5, [[66, 54], [75, 20]]).l(d, 15.5, [[50, 52], [50, 11]]).l(c, 13, [[49, 52], [49, 11]]);
-      g.l(l, 3, [[19.5, 20], [27, 47]]).l(l, 3, [[45.5, 11], [45.5, 44]]).l(l, 3, [[71.5, 20], [66, 41]]);
-      g.s(d, [[24, 50], [50, 44], [78, 50], [82, 66], [70, 87], [32, 87], [18, 66]]).s(c, [[25, 52], [50, 46], [75, 52], [78, 66], [67, 84], [33, 84], [21, 66]]);
-      g.p(t, [[38, 52], [62, 52], [62, 80], [38, 80], [38, 74], [54.5, 74], [54.5, 69], [43, 69], [43, 63], [54.5, 63], [54.5, 58], [38, 58]]);
-      g.p(pal.a, [[30, 86], [70, 86], [72, 100], [28, 100]]).p(pal.f, [[29.4, 91], [70.6, 91], [71, 95], [29, 95]]);
-    }));
+  /* the hand for a three: modelled in 3D and filmed from fifteen sides. One picture holds the light on it, the other what is hand, band and stripe */
+  const HW = 224, HH = 288, HN = 15, sheet = { l: null, k: null }, two = (a, b, t) => a + (b - a) * t;
+  for (const k of ['l', 'k']) { const im = new Image(); im.onload = () => { sheet[k] = im; if (S.el && S.pal && sheet.l && sheet.k) paintHands(); }; im.src = 'img/hand_' + k + '.webp'; }
+  function hands(pal) {
+    if (!sheet.l || !sheet.k) return null; const c = far(pal.main, pal.a) > 0.26 ? pal.main : pal.f, dark = lin(c) < 0.03, wh = lin(c) ** 0.7, H = Art.rgb(dark ? Art.mixh(c, '#ffffff', 0.14) : c), B = Art.rgb(pal.a), T = Art.rgb(far(pal.f, pal.a) > 0.2 ? pal.f : WHITE), t = document.createElement('canvas'); t.width = HW * HN; t.height = HH; const g = t.getContext('2d', { willReadFrequently: true });
+    g.drawImage(sheet.k, 0, 0); const K = g.getImageData(0, 0, t.width, HH), k = K.data; g.drawImage(sheet.l, 0, 0); const l = g.getImageData(0, 0, t.width, HH).data;
+    for (let q = 0; q < k.length; q += 4) { const h = k[q], b = k[q + 1], s = k[q + 2], w = h + b + s; if (w < 10) { k[q + 3] = 0; continue; } const v = l[q] / 255, L = v * v * 1.6, d = Math.min(1.12, 0.16 - 0.06 * wh + L * (1.28 - 0.3 * wh)), sp = Math.max(0, L - 0.72) * (235 - 190 * wh); for (let n = 0; n < 3; n++) k[q + n] = Math.min(255, (H[n] * h + B[n] * b + T[n] * s) / w * d + sp); k[q + 3] = Math.min(255, w * 1.06); }
+    g.putImageData(K, 0, 0); return t;
+  }
+  const paintHands = () => { S.hands = S.pal.map(hands); };
+  /* one moment of the move, u from 0 to 1: it bursts out of the number toward you, sways, and dives back into it */
+  function handAt(i, u) {
+    const cv = S.tm[i].querySelector('.hand'), H = S.hands && S.hands[i]; if (!H) return; const e = x => 1 - (1 - x) ** 3, sg = i ? 1 : -1; let sc, y, yaw, x = 0, rot = 0;
+    if (u < 0.17) { const q = u / 0.17, b = 1 + 1.9 * (q - 1) ** 3 + 0.9 * (q - 1) ** 2; sc = 0.12 + b * 1.06; y = two(-0.2, 1.0, b); yaw = two(-62, 14, e(q)); rot = two(-16, 3, e(q)); }
+    else if (u < 0.80) { const q = (u - 0.17) / 0.63, w = Math.sin(q * Math.PI * 3); sc = 1.18 - 0.16 * Math.min(1, q * 7) + 0.03 * Math.sin(q * 9); y = two(1.0, 0.84, Math.min(1, q * 7)); yaw = 14 - 30 * w * (1 - q * 0.35); rot = 3 + 6 * w; }
+    else { const q = (u - 0.80) / 0.20, k = q * q * q; sc = q < 0.3 ? two(1.02, 1.12, q / 0.3) : two(1.12, 0.06, ((q - 0.3) / 0.7) ** 2); y = two(0.84, -0.35, k); yaw = two(14, 70, q); rot = two(3, -18, k); }
+    const f = Math.max(0, Math.min(HN - 1, Math.round((yaw * sg + 70) / 10))); if (cv.width !== HW) { cv.width = HW; cv.height = HH; cv._f = -1; } if (cv._f !== f || cv._h !== H) { cv._f = f; cv._h = H; const g = cv.getContext('2d'); g.clearRect(0, 0, HW, HH); g.drawImage(H, f * HW, 0, HW, HH, 0, 0, HW, HH); }
+    cv.style.transform = `translate(${x}em,${(-y).toFixed(3)}em) rotate(${(rot * sg).toFixed(2)}deg) scale(${sc.toFixed(3)})`; cv.style.filter = `drop-shadow(${(-0.12 * sg).toFixed(2)}em ${(0.1 + 0.28 * Math.max(0, sc - 0.3)).toFixed(2)}em ${(0.08 + 0.2 * Math.max(0, sc - 0.3)).toFixed(2)}em rgba(0,0,0,.6))`;
   }
   const ball = cv => put(cv, Logos.make(40, g => g.c('#c9531a', 50, 50, 46).c('#ff8030', 47, 46, 41).l('#5a2210', 5, [[50, 4], [50, 96]]).l('#5a2210', 5, [[4, 50], [96, 50]]).r('#5a2210', 2, 50, 34, 5).r('#5a2210', 98, 50, 34, 5).l('#ffc08a', 6, [[27, 24], [36, 17]])));
   function put(cv, L) { cv.width = cv.height = L.w; const g = cv.getContext('2d'); g.putImageData(new ImageData(new Uint8ClampedArray(L.px.buffer.slice(0)), L.w, L.w), 0, 0); }
@@ -56,7 +64,7 @@ const Bug = (() => {
     S.pal = m.T.map((T, i) => palette(T.t, kits[i]));
     const side = i => { const p = S.pal[i]; return `<div class="bt ${i ? 'aw' : 'hm'}" data-i="${i}" style="--m:${p.main};--n:${p.num};--a:${p.a};--f:${p.f}"><em><span>${esc(m.T[i].t.abbr)}</span></em><div class="pn"><canvas class="md"></canvas>${JAG}<b class="n"><i>${m.T[i].score}</i></b></div><div class="fx"><div class="clip"><s></s><s></s><s></s><strong></strong></div><div class="up"><canvas class="hand"></canvas><canvas class="ball"></canvas></div></div></div>`; };
     el.innerHTML = `<div class="bar">${side(1)}<div class="clk"><small>BANK SHOT</small><span class="t"></span><div><i class="q"></i><i class="s"></i></div><u class="ar l"></u><u class="ar r"></u><div class="cov"><span></span></div></div>${side(0)}</div><div class="strip"></div>`;
-    S.tm = [$('.hm'), $('.aw')]; S.num = S.tm.map(t => t.querySelector('.n i')); S.pal.forEach((p, i) => { hand(S.tm[i].querySelector('.hand'), p); ball(S.tm[i].querySelector('.ball')); });
+    S.tm = [$('.hm'), $('.aw')]; S.num = S.tm.map(t => t.querySelector('.n i')); S.hd = [0, 0]; paintHands(); S.pal.forEach((p, i) => ball(S.tm[i].querySelector('.ball')));
     badges(); face(fouls(), true); intro();
   }
   function badges() { if (!S.el || !S.tm) return; const n = Math.max(30, Math.round(2.8 * (S.fs || 16))); if (n === S.bn && S.bm === S.m) return; S.bn = n; S.bm = S.m; S.tm.forEach((t, i) => badge(t.querySelector('.md'), S.m.T[i].t, S.pal[i], n)); }
@@ -87,16 +95,14 @@ const Bug = (() => {
     go(S.tm[i].querySelector('.md'), [Z(1), Z(0.82), Z(1.16), Z(1)], { duration: 240, delay: 50, easing: 'ease-out' });
   }
   const num = (i, v) => { S.num[i].textContent = v; S.num[i].classList.toggle('k', v > 99); };
-  function clear(i) { S.todo = S.todo.filter(x => x.i !== i); S.anim[i].forEach(a => a.cancel()); S.anim[i] = []; S.tm[i].querySelector('.fx').className = 'fx'; }
+  function clear(i) { S.todo = S.todo.filter(x => x.i !== i); S.anim[i].forEach(a => a.cancel()); S.anim[i] = []; S.tm[i].querySelector('.fx').className = 'fx'; S.hd[i] = 0; }
   function big(i, v, kind, word) {
-    clear(i); const t = S.tm[i], fx = t.querySelector('.fx'), s = fx.querySelectorAll('s'), w = fx.querySelector('strong'), h = fx.querySelector('.hand'), b = fx.querySelector('.ball'), d = i ? 1 : -1, add = (el, k, o) => S.anim[i].push(go(el, k, Object.assign({ fill: 'both' }, o)));
-    w.textContent = word; w.style.setProperty('--sq', Math.min(1, 7 / word.length).toFixed(2)); fx.className = 'fx on ' + kind; const long = kind === 'three' ? 1500 : 1320; S.busy[i] = now() + long + 60;
-    if (kind === 'three') {   // two slabs cut across, the hand snaps up and waves in stops
+    clear(i); const t = S.tm[i], fx = t.querySelector('.fx'), s = fx.querySelectorAll('s'), w = fx.querySelector('strong'), b = fx.querySelector('.ball'), d = i ? 1 : -1, add = (el, k, o) => S.anim[i].push(go(el, k, Object.assign({ fill: 'both' }, o)));
+    w.textContent = word; w.style.setProperty('--sq', Math.min(1, 7 / word.length).toFixed(2)); fx.className = 'fx on ' + kind; const long = kind === 'three' ? 1780 : 1320; S.busy[i] = now() + long + 60;
+    if (kind === 'three') {   // two slabs cut across, the hand bursts out of the number, over the top edge, and dives back in
       add(s[0], [X(102 * d), X(0)], { duration: 100, easing: IN }); add(s[1], [X(102 * d), X(0)], { duration: 100, delay: 70, easing: IN });
-      add(h, [Y(105), Y(0)], { duration: 170, delay: 170 });
-      const a = 13; later(400, () => { if (S.busy[i] > now()) S.anim[i].push(h.animate([[0, 0], [-a, 0.07], [-a, 0.22], [a, 0.31], [a, 0.47], [-a, 0.56], [-a, 0.72], [a, 0.8], [a, 0.92], [0, 1]].map(([r, offset]) => ({ transform: `rotate(${r}deg)`, offset })), { duration: 760, easing: 'linear' })); }, i);
+      later(130, () => { S.hd[i] = now(); }, i);
       add(w, [{ transform: `translateX(${60 * d}%) scaleX(var(--sq))`, opacity: 0 }, { transform: 'translateX(0) scaleX(var(--sq))', opacity: 1 }], { duration: 150, delay: 210 });
-      later(long - 210, () => add(h, [Y(0), Y(105)], { duration: 90, easing: OUT }), i);
     } else {   // the ball is thrown down through the panel and the whole bar takes the hit
       add(b, [{ transform: 'translateY(-420%)' }, { transform: 'translateY(0)' }], { duration: 150, easing: 'cubic-bezier(.6,0,1,.8)' });
       later(150, () => { add(b, [{ transform: 'translateY(0) scale(1.25,.7)' }, { transform: 'translateY(190%)' }], { duration: 120, easing: OUT }); go($('.bar'), [0, 0.62, -0.3, 0.16, 0].map(y => ({ transform: `translateY(${y}em)` })), { duration: 300, easing: 'ease-out' }); go($('.strip'), [0, 0.8, -0.1, 0.1, 0].map(y => ({ transform: `translateY(${y}em)` })), { duration: 330, delay: 20, easing: 'ease-out' }); }, i);
@@ -151,6 +157,7 @@ const Bug = (() => {
   function tick(m, dt, quick) {
     if (!S.tm || S.m !== m) return; S.quick = quick; const T0 = now();
     if (S.todo.length) { const due = S.todo.filter(x => x.at <= T0); if (due.length) { S.todo = S.todo.filter(x => x.at > T0); due.sort((a, b) => a.at - b.at).forEach(x => x.f()); } }
+    for (const i of [0, 1]) if (S.hd[i]) { const u = (T0 - S.hd[i]) / 1560; if (u >= 1) { S.hd[i] = 0; S.tm[i].querySelector('.hand').style.transform = 'scale(0)'; } else handAt(i, u); }
     for (const i of [0, 1]) if (S.sc[i] !== m.T[i].score && (quick || S.busy[i] <= T0)) { if (quick) clear(i); swap(i, m.T[i].score); }
     const c = m.clock; txt('.q', ord(m.q)); if (quick) cover(m.over ? 'FINAL' : m.brk && m.brk.k !== 'to' ? (m.brk.k === 'half' ? 'HALF' : m.q >= 4 ? 'TIED' : 'END ' + ord(m.q)) : null);
     txt('.t', c >= 60 ? Math.floor(c / 60) + ':' + String(Math.floor(c % 60)).padStart(2, '0') : c.toFixed(1));
